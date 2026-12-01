@@ -347,13 +347,29 @@ document.getElementById("barHiddenAlert").addEventListener("click", async (e) =>
 // Aviso de nova versão (vem do updater.js via GET_DATA)
 function renderUpdate(update) {
   const el = document.getElementById("updateAlert");
+  const ver = document.getElementById("versionText");
+  const current = chrome.runtime.getManifest().version;
   if (update?.available) {
     el.textContent = `🚀 Nova versão ${update.latest} disponível – toque para atualizar`;
     el.hidden = false;
+    ver.textContent = `v${current} → ${update.latest} 🚀`;
+    ver.className = "version new";
   } else {
     el.hidden = true;
+    // Só afirma "atualizada" se já conseguiu consultar o GitHub ao menos uma vez
+    ver.textContent = update?.latest && !update.error ? `v${current} ✔ atualizada` : `v${current}`;
+    ver.className = `version${update?.latest && !update.error ? " ok" : ""}`;
   }
 }
+
+// Clique no rodapé: verifica agora se há versão nova
+document.getElementById("versionText").addEventListener("click", async () => {
+  const ver = document.getElementById("versionText");
+  ver.textContent = "Verificando…";
+  const res = await chrome.runtime.sendMessage({ type: "CHECK_UPDATE" }).catch(() => null);
+  renderUpdate(res?.update);
+  if (res?.update?.error) ver.textContent = "⚠️ sem conexão – tente de novo";
+});
 
 document.getElementById("updateAlert").addEventListener("click", () => {
   chrome.runtime.sendMessage({ type: "OPEN_UPDATE" });

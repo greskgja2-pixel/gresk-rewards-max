@@ -513,3 +513,26 @@ body {
 .bar-hidden-alert[hidden] {
   display: none;
 }
+
+/* Status da versão no rodapé (clique = verificar atualização) */
+.footer .version {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.footer .version:hover {
+  color: var(--primary);
+}
+
+.footer .version.ok {
+  color: #39ff14;
+}
+
+.footer .version.new {
+  color: #ff3cac;
+  font-weight: 800;
+}

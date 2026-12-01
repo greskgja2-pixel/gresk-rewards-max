@@ -133,6 +133,9 @@ content escuta `REQUEST_SYNC`.
 - `src/utils/updater.js` (só SW): GET em `raw.githubusercontent.com/.../update.json?t=` (sem credenciais, nenhum
   dado do usuário) ao instalar/recarregar e alarm `checkUpdate` a cada 6 h. Versão maior → `updateInfo.available`,
   selo **NEW** rosa no ícone, notificação 1x por versão (clique abre a página), aviso 🚀 no popup e chip na barra.
+- Popup: faixa rosa "🚀 Nova versão X disponível" no topo (só quando há versão nova) + **rodapé com o status**:
+  "v1.1.2 ✔ atualizada" (verde; só depois de 1 consulta ok ao GitHub), "v1.1.2 → 1.2.0 🚀" (rosa) ou "⚠️ sem
+  conexão". Clique no rodapé = `CHECK_UPDATE` na hora. (Usuário achou que o aviso não existia porque já estava na última.)
 - `src/update/update.html`: novidades + passos + "Baixar" + "Já atualizei – recarregar extensão" (`chrome.runtime.reload()`
   relê os arquivos do disco) + "Verificar de novo" (`CHECK_UPDATE`).
 - `ATUALIZAR.bat` → `atualizar.ps1` (UTF-8 com BOM, PowerShell 5.1): baixa o zip da main, valida manifest e
@@ -317,6 +320,9 @@ Encontrados no esqueleto inicial (2026-11-30) — todos **corrigidos** na etapa 
     `overlayHiddenDate` antigo é ignorado e o SW apaga no install/update; o host nasce com `display:none` e só
     aparece após o 1º render. Lição: botão destrutivo perto de botões comuns é clicado sem querer.
 
+23. `node --check` deixou passar um `addEventListener(..., () => { ... }` sem o `);` final num patch. Depois de
+    patch por script, **ler o trecho alterado** e validar também com `node -e "new Function(código sem imports)"`.
+
 Regras derivadas:
 - Mudou o manifest? Conferir que todo arquivo/pasta citado existe.
 - Content script novo? Sem `import` estático.
@@ -375,3 +381,4 @@ Regras derivadas:
 - 2026-12-01 (13): publicado no GitHub. Usuário: "barra parou de aparecer" → estava escondida (display:none);
   ✕ agora pode ser desfeito pelo popup e a barra aparece mesmo sem dados. Publicado como **1.1.1**.
 - 2026-12-01 (14): "pisca e some" → escondida-hoje de novo; ✕ removido, sem piscar. Publicado como **1.1.2**.
+- 2026-12-01 (15): rodapé do popup mostra status da versão e verifica no clique. Publicado como **1.1.3**.
