@@ -321,7 +321,9 @@ Encontrados no esqueleto inicial (2026-11-30) — todos **corrigidos** na etapa 
     aparece após o 1º render. Lição: botão destrutivo perto de botões comuns é clicado sem querer.
 
 23. `node --check` deixou passar um `addEventListener(..., () => { ... }` sem o `);` final num patch. Depois de
-    patch por script, **ler o trecho alterado** e validar também com `node -e "new Function(código sem imports)"`.
+    patch por script, **ler o trecho alterado** e validar com o parser de módulos de verdade:
+    `node --experimental-vm-modules -e "new (require('vm').SourceTextModule)(src)"` (o truque de `new Function` dá
+    falso erro com `import` em várias linhas).
 
 Regras derivadas:
 - Mudou o manifest? Conferir que todo arquivo/pasta citado existe.
