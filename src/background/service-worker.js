@@ -51,6 +51,8 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   await scheduleAlarms();
   // Depois de instalar/atualizar (inclui "recarregar"): confere logo a versão, para limpar o selo NEW
   checkForUpdate({ notify: details.reason === "install" ? false : true }).catch(() => {});
+  // 1.1.2: o ✕ "esconder até amanhã" saiu da barra — limpa o estado antigo para ela voltar a aparecer
+  chrome.storage.local.remove("overlayHiddenDate").catch(() => {});
 
   if (details.reason === "install") {
     sendNotification(

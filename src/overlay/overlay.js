@@ -242,6 +242,7 @@
   // ---------- DOM ----------
   const host = document.createElement("div");
   host.id = "rmbr-root";
+  host.style.display = "none";          // só aparece depois de ler o storage (evita piscar vazia)
   const root = host.attachShadow({ mode: "closed" });
   root.innerHTML = `<style>${CSS}</style>
     <div class="wrap bottom" id="wrap">
@@ -380,7 +381,6 @@
       ${syncButton()}
       <button class="btn" data-act="options" title="Configurações">⚙️</button>
       <button class="btn min" data-act="collapse" title="Minimizar (vira um botão de controle no canto)">–</button>
-      <button class="btn" data-act="hide" title="Esconder a barra até amanhã (para mostrar de novo: abra o popup da extensão → Mostrar barra)">✕</button>
     </div>`;
 
     $("bar").innerHTML = html;
@@ -521,11 +521,6 @@
         chrome.storage.local.set({ overlayCollapsed: true });
         render();
         break;
-      case "hide":
-        hiddenToday = true;
-        chrome.storage.local.set({ overlayHiddenDate: today() });
-        render();
-        break;
     }
   });
 
@@ -539,7 +534,7 @@
       data = local.rewardsData || {};
       settings = local.settings || {};
       collapsed = !!local.overlayCollapsed;
-      hiddenToday = local.overlayHiddenDate === today();
+      hiddenToday = false; // ✕ "esconder até amanhã" foi removido na 1.1.2 (overlayHiddenDate antigo é ignorado)
       try {
         session = (await chrome.storage.session.get("searchSession")).searchSession || null;
       } catch { session = null; } // sem acesso ao storage.session neste contexto

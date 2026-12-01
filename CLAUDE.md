@@ -110,8 +110,7 @@ content escuta `REQUEST_SYNC`.
   Posição salva em `storage.local.overlayBubblePos {x,y}` (vale para todas as abas, limitada à tela no resize).
   O `click` que chega depois de um arrasto é ignorado. **Duplo clique** volta ao canto padrão.
   `setPointerCapture` em `try` (eventos sintéticos de teste não têm pointer ativo).
-- Botões: **–** minimizar (vira bolinha com joystick + contador de pendências) ·
-  ✕ esconder até amanhã. Os controles são `position: sticky` para nunca saírem da tela.
+- Botões: **–** minimizar (vira bolinha com joystick + contador de pendências). (✕ removido na 1.1.2.) Os controles são `position: sticky` para nunca saírem da tela.
 - Chip Daily Set abre **painel** com os 3 cartões (✔/Fazer ▶). "Fazer" → `OPEN_DAILYSET {index,title}` →
   SW grava `dailySetFocus` em storage.session (não usa #hash para não deixar rastro na página) e foca/abre
   a aba do Rewards → content abre o acordeão e destaca o cartão por 15 s.
@@ -310,6 +309,12 @@ Encontrados no esqueleto inicial (2026-11-30) — todos **corrigidos** na etapa 
     (dá para ler pela página: `document.getElementById("rmbr-root").dataset.rmbr`).
     **Regra: todo "esconder" precisa de um caminho visível para desfazer.**
 
+22. Mesmo com a 1.1.1, o usuário viu a barra "piscar e sumir": `data-rmbr = escondida-hoje` (o ✕ tinha sido clicado
+    de novo) e o host aparecia vazio por um instante antes de ler o storage. Corrigido (1.1.2): **✕ removido da
+    barra** (para tirar da frente existe o – minimizar e a bolinha arrastável; para desligar, as Configurações);
+    `overlayHiddenDate` antigo é ignorado e o SW apaga no install/update; o host nasce com `display:none` e só
+    aparece após o 1º render. Lição: botão destrutivo perto de botões comuns é clicado sem querer.
+
 Regras derivadas:
 - Mudou o manifest? Conferir que todo arquivo/pasta citado existe.
 - Content script novo? Sem `import` estático.
@@ -367,3 +372,4 @@ Regras derivadas:
   de atualização, ATUALIZAR.bat). Versão 1.1.0. Testado com node (mocks) + visual da página.
 - 2026-12-01 (13): publicado no GitHub. Usuário: "barra parou de aparecer" → estava escondida (display:none);
   ✕ agora pode ser desfeito pelo popup e a barra aparece mesmo sem dados. Publicado como **1.1.1**.
+- 2026-12-01 (14): "pisca e some" → escondida-hoje de novo; ✕ removido, sem piscar. Publicado como **1.1.2**.

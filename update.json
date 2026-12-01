@@ -1,10 +1,10 @@
 {
-  "version": "1.1.1",
+  "version": "1.1.2",
   "releasedAt": "2026-12-01",
   "notes": [
-    "Correção: a barra escondida pelo ✕ agora pode voltar — abra o popup e toque em \"Mostrar de novo\"",
-    "A barra aparece mesmo antes da primeira sincronização (com o botão Sincronizar)",
-    "O ✕ explica como mostrar a barra de novo"
+    "Correção: a barra não some mais sem querer — o botão ✕ saiu (use o – para minimizar)",
+    "A barra não pisca mais ao abrir as páginas",
+    "Quem tinha escondido a barra hoje vai vê-la de volta automaticamente"
   ],
   "download": "https://github.com/greskgja2-pixel/gresk-rewards-max/archive/refs/heads/main.zip"
 }

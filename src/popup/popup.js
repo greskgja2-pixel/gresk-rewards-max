@@ -329,10 +329,6 @@ async function renderBarHidden() {
     el.textContent = "👁 A barra nas páginas está desligada – toque para ligar";
     el.dataset.reason = "off";
     el.hidden = false;
-  } else if (overlayHiddenDate === today) {
-    el.textContent = "👁 Você escondeu a barra hoje – toque para mostrar de novo";
-    el.dataset.reason = "today";
-    el.hidden = false;
   } else {
     el.hidden = true;
   }
