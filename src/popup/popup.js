@@ -1,0 +1,352 @@
+/**
+ * Popup principal – Gresk Rewards MAX
+ * Mostra os dados sincronizados do dashboard oficial (cache em chrome.storage.local).
+ */
+
+import { LEVELS, LEVEL_LIMITS, TROPHY_LABELS, TASK_KEYS, CREATOR_LINKS, hasDonationOption } from "../utils/constants.js";
+import { formatPoints } from "../utils/helpers.js";
+
+const $ = id => document.getElementById(id);
+const els = {
+  levelBadge: $("levelBadge"),
+  pointsToday: $("pointsToday"),
+  totalPoints: $("totalPoints"),
+  dailyGoal: $("dailyGoal"),
+  syncBox: $("syncBox"),
+  claimAlert: $("claimAlert"),
+  syncText: $("syncText"),
+  btnSync: $("btnSync"),
+  searchText: $("searchText"),
+  searchProgressFill: $("searchProgressFill"),
+  dailySetText: $("dailySetText"),
+  dailySetFill: $("dailySetFill"),
+  levelText: $("levelText"),
+  levelPercent: $("levelPercent"),
+  levelProgressFill: $("levelProgressFill"),
+  taskScore: $("taskScore"),
+  taskList: $("taskList"),
+  trophiesList: $("trophiesList"),
+  btnDoAll: $("btnDoAll"),
+  searchStatus: $("searchStatus"),
+  btnOpenDashboard: $("btnOpenDashboard"),
+  btnXbox: $("btnXbox"),
+  btnOptions: $("btnOptions")
+};
+
+const LEVEL_LABELS = {
+  [LEVELS.MEMBRO]: "Membro",
+  [LEVELS.PRATA]: "Prata",
+  [LEVELS.OURO]: "Ouro"
+};
+
+let needsLogin = false;
+let lastData = null;
+let searchRunning = false;
+const DO_ALL_LABEL = "⚡ Fazer tudo possível agora";
+
+const pct = (cur, max) => (max > 0 ? Math.min(100, Math.round((cur / max) * 100)) : 0);
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function timeAgo(iso) {
+  if (!iso) return null;
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 1) return "agora mesmo";
+  if (min < 60) return `há ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `há ${h} h`;
+  return `há ${Math.round(h / 24)} dia(s)`;
+}
+
+// ======================
+// Carregar dados
+// ======================
+async function loadData() {
+  try {
+    const response = await chrome.runtime.sendMessage({ type: "GET_DATA" });
+    if (response?.success) {
+      render(response.data);
+      renderSearchSession(response.searchSession);
+      renderUpdate(response.update);
+    } else {
+      showSync("Erro ao carregar dados", true);
+    }
+  } catch (err) {
+    console.error("Falha na comunicação com o service worker:", err);
+    showSync("Falha ao falar com a extensão", true);
+  }
+}
+
+// ======================
+// Renderização
+// ======================
+function showSync(text, isError = false) {
+  els.syncText.textContent = text;
+  els.syncBox.classList.toggle("error", isError);
+}
+
+function render(data) {
+  lastData = data;
+  const level = data.level || LEVELS.MEMBRO;
+  const limits = LEVEL_LIMITS[level];
+
+  // Pontos
+  els.pointsToday.textContent = formatPoints(data.pointsToday);
+  els.totalPoints.textContent = data.lastSync ? formatPoints(data.totalPoints) : "–";
+  els.dailyGoal.textContent = formatPoints(data.dailyGoal || 50);
+  els.levelBadge.textContent = LEVEL_LABELS[level] || "Membro";
+  els.levelBadge.title = data.levelRaw ? `Nível no dashboard: ${data.levelRaw}` : "";
+
+  // Sincronização
+  needsLogin = !!data.needsLogin;
+  els.btnSync.textContent = needsLogin ? "🔐 Fazer login" : "Sincronizar";
+  if (needsLogin) {
+    showSync("⚠️ Você não está logado", true);
+  } else if (data.syncError && data.lastSync) {
+    // Já temos dados: mostra o erro sem esconder de quando são os dados
+    showSync(`⚠️ ${data.syncError} (dados de ${timeAgo(data.lastSync)})`, true);
+  } else if (data.syncError) {
+    showSync(`⚠️ ${data.syncError}`, true);
+  } else if (data.lastSync) {
+    showSync(`Sincronizado ${timeAgo(data.lastSync)}`);
+  } else {
+    showSync("Ainda não sincronizado");
+  }
+
+  // Pesquisas (em pontos, como o dashboard mostra)
+  const sp = data.searchProgress || { current: 0, max: 0 };
+  const searchMax = sp.max || limits.maxSearchPoints;
+  els.searchText.textContent = data.lastSync ? `${sp.current} / ${searchMax} pts` : "–";
+  els.searchProgressFill.style.width = `${pct(sp.current, searchMax)}%`;
+
+  // Daily Set
+  const ds = data.dailySet || { completed: 0, total: 0 };
+  els.dailySetText.textContent = ds.total > 0 ? `${ds.completed} / ${ds.total}` : (data.lastSync ? "não encontrado" : "–");
+  els.dailySetFill.style.width = `${pct(ds.completed, ds.total)}%`;
+
+  // Nível (só mostra % se o dashboard informar o progresso mensal)
+  if (level === LEVELS.OURO) {
+    els.levelText.textContent = "Nível máximo";
+    els.levelPercent.textContent = "100%";
+    els.levelProgressFill.style.width = "100%";
+  } else {
+    const next = LEVEL_LABELS[data.levelTarget] || (level === LEVELS.MEMBRO ? "Prata" : "Ouro");
+    const lp = data.levelProgress;
+    els.levelText.textContent = `Progresso para ${next}`;
+    if (lp && lp.max > 0) {
+      els.levelPercent.textContent = `${formatPoints(lp.current)} / ${formatPoints(lp.max)}`;
+      els.levelProgressFill.style.width = `${pct(lp.current, lp.max)}%`;
+    } else {
+      els.levelPercent.textContent = "–";
+      els.levelProgressFill.style.width = "0%";
+    }
+  }
+
+  // Pontos para reivindicar
+  const claim = data.pointsToClaim;
+  if (claim?.points > 0) {
+    const until = claim.expiresAt ? ` até ${new Date(claim.expiresAt).toLocaleDateString("pt-BR", { timeZone: "UTC" })}` : "";
+    els.claimAlert.textContent = `🎁 ${formatPoints(claim.points)} pontos para reivindicar${until} – toque para abrir`;
+    els.claimAlert.hidden = false;
+  } else {
+    els.claimAlert.hidden = true;
+  }
+
+  renderTasks(data);
+  renderTrophies(data.trophies || []);
+}
+
+/**
+ * Mesmas tarefas e regras da barra (overlay.js): só o que a extensão consegue acompanhar.
+ * Visual Search / Image Creator / Punch Cards saíram: não aparecem nos dados do Rewards da conta BR
+ * e ficavam sempre desmarcados (ver CLAUDE.md).
+ */
+function renderTasks(data) {
+  const tasks = data.tasks || {};
+  const synced = !!data.lastSync;
+  const sp = data.searchProgress || {};
+  const ds = data.dailySet || {};
+  const bing = data.streaks?.bing;
+  const searchMax = sp.max || LEVEL_LIMITS[data.level || LEVELS.MEMBRO].maxSearchPoints;
+
+  const sDone = synced && sp.current >= searchMax;
+  const dsDone = ds.total > 0 && ds.completed >= ds.total;
+  const xboxDone = tasks[TASK_KEYS.XBOX_DAILY] === true;
+
+  const rows = [
+    {
+      key: TASK_KEYS.SEARCHES, done: sDone, name: "Pesquisas no Bing",
+      hint: synced ? `${sp.current}/${searchMax} pts${sDone ? "" : " – clique para pesquisar"}` : "sincronize para ver",
+      points: `${searchMax} pts`
+    },
+    {
+      key: TASK_KEYS.DAILY_SET, done: dsDone, name: "Daily Set",
+      hint: ds.total ? `${ds.completed}/${ds.total} atividades${dsDone ? "" : " – clique para fazer"}` : "sincronize para ver",
+      points: ds.pointsMax ? `${ds.pointsMax} pts` : "30 pts"
+    },
+    ...(bing ? [{
+      key: "bingStreak", cls: "streak", done: bing.todayDone, name: "🔥 Série Bing",
+      hint: `${bing.days}/7 dias seguidos${bing.todayDone ? " – hoje garantido" : " – faça 1 pesquisa hoje"}`,
+      points: "+100 no 7º dia"
+    }] : []),
+    {
+      key: TASK_KEYS.XBOX_DAILY, done: xboxDone, name: "🎮 Xbox Daily Play",
+      hint: xboxDone ? "marcado como feito – clique para desmarcar" : "jogue ~15 min e clique para marcar",
+      points: "10+ pts"
+    }
+  ];
+
+  // Placar = mesmo da barra: pesquisas + Daily Set + Xbox
+  const goals = [sDone, dsDone, xboxDone];
+  els.taskScore.textContent = `${goals.filter(Boolean).length}/${goals.length}`;
+
+  els.taskList.innerHTML = rows.map(r => `
+      <li class="task-item ${r.cls || ""} ${r.done ? "done" : ""}" data-task="${r.key}">
+        <div class="task-check">${r.done ? "✓" : ""}</div>
+        <div class="task-name">${escapeHtml(r.name)}<span class="task-hint">${escapeHtml(r.hint)}</span></div>
+        <div class="task-points">${escapeHtml(r.points)}</div>
+      </li>
+    `).join("");
+}
+
+function renderTrophies(trophies) {
+  if (!trophies.length) {
+    els.trophiesList.innerHTML = `<div class="trophy">Nenhum troféu ainda</div>`;
+    return;
+  }
+  els.trophiesList.innerHTML = trophies.slice(-6).map(id => {
+    const label = TROPHY_LABELS[id] || id;
+    return `<div class="trophy">🏅 ${escapeHtml(label)}</div>`;
+  }).join("");
+}
+
+// ======================
+// Eventos
+// ======================
+els.btnSync.addEventListener("click", async () => {
+  if (needsLogin) {
+    await chrome.runtime.sendMessage({ type: "OPEN_LOGIN" });
+    window.close();
+    return;
+  }
+  els.btnSync.disabled = true;
+  showSync("Sincronizando com o dashboard...");
+  try {
+    const res = await chrome.runtime.sendMessage({ type: "SYNC_NOW" });
+    if (!res?.success) showSync(`⚠️ ${res?.error || "Falha ao sincronizar"}`, true);
+    else if (!res.pending) await loadData();
+    // se pending, o DATA_UPDATED chega quando a aba em segundo plano terminar
+  } catch (err) {
+    showSync("Falha ao falar com a extensão", true);
+  } finally {
+    setTimeout(() => { els.btnSync.disabled = false; }, 3000);
+  }
+});
+
+function renderSearchSession(session) {
+  searchRunning = session?.status === "running";
+  els.btnDoAll.disabled = false;
+  els.btnDoAll.classList.toggle("btn-stop", searchRunning);
+  if (searchRunning) {
+    els.btnDoAll.textContent = `⏹ Parar pesquisas (${session.index}/${session.total})`;
+    els.searchStatus.textContent = session.index > 0
+      ? `Última: "${session.terms[session.index - 1]}"`
+      : "Abrindo o Bing...";
+  } else {
+    els.btnDoAll.textContent = DO_ALL_LABEL;
+    if (session?.status === "done") els.searchStatus.textContent = `✅ ${session.total} pesquisas feitas hoje`;
+    else if (session?.status === "stopped") els.searchStatus.textContent = `Pesquisas paradas em ${session.index}/${session.total}`;
+  }
+}
+
+els.btnDoAll.addEventListener("click", async () => {
+  els.btnDoAll.disabled = true;
+  try {
+    if (searchRunning) {
+      await chrome.runtime.sendMessage({ type: "STOP_SEARCHES" });
+    } else {
+      els.btnDoAll.textContent = "Iniciando...";
+      const res = await chrome.runtime.sendMessage({ type: "START_SEARCHES" });
+      els.searchStatus.textContent = res?.success ? (res.message || "") : `⚠️ ${res?.error || "Erro – tente novamente"}`;
+    }
+  } catch (err) {
+    console.error(err);
+    els.searchStatus.textContent = "⚠️ Erro de comunicação com a extensão";
+  }
+  await loadData();
+  els.btnDoAll.disabled = false;
+});
+
+// Clique em "Daily Set": abre o Rewards com o próximo cartão pendente destacado
+els.taskList.addEventListener("click", async (e) => {
+  const li = e.target.closest("[data-task]");
+  if (!li) return;
+  if (li.dataset.task === TASK_KEYS.DAILY_SET) {
+    const items = lastData?.dailySet?.items || [];
+    const index = items.findIndex(i => !i.complete);
+    if (index >= 0) await chrome.runtime.sendMessage({ type: "OPEN_DAILYSET", index, title: items[index].title });
+    else await chrome.runtime.sendMessage({ type: "OPEN_DASHBOARD" });
+    window.close();
+  } else if (li.dataset.task === TASK_KEYS.SEARCHES || li.dataset.task === "bingStreak") {
+    if (!li.classList.contains("done")) els.btnDoAll.click();
+  } else if (li.dataset.task === TASK_KEYS.XBOX_DAILY) {
+    await chrome.runtime.sendMessage({ type: "TOGGLE_TASK", taskKey: TASK_KEYS.XBOX_DAILY });
+    await loadData();
+  }
+});
+
+els.claimAlert.addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "OPEN_DASHBOARD" });
+});
+
+els.btnOpenDashboard.addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "OPEN_DASHBOARD" });
+});
+
+els.btnXbox.addEventListener("click", () => {
+  chrome.tabs.create({ url: "https://rewards.bing.com/" });
+});
+
+els.btnOptions.addEventListener("click", (e) => {
+  e.preventDefault();
+  chrome.runtime.openOptionsPage();
+});
+
+// Atualiza em tempo real quando o service worker sincroniza
+chrome.runtime.onMessage.addListener((message) => {
+  if (message?.type === "DATA_UPDATED") loadData();
+});
+
+// Aviso de nova versão (vem do updater.js via GET_DATA)
+function renderUpdate(update) {
+  const el = document.getElementById("updateAlert");
+  if (update?.available) {
+    el.textContent = `🚀 Nova versão ${update.latest} disponível – toque para atualizar`;
+    el.hidden = false;
+  } else {
+    el.hidden = true;
+  }
+}
+
+document.getElementById("updateAlert").addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "OPEN_UPDATE" });
+  window.close();
+});
+
+// Botões do criador: só aparecem os que têm link configurado
+function renderSupport() {
+  const btns = [];
+  if (CREATOR_LINKS.youtube) btns.push(`<a class="support-btn yt" href="${CREATOR_LINKS.youtube}" target="_blank" rel="noopener">▶ YouTube</a>`);
+  if (CREATOR_LINKS.instagram) btns.push(`<a class="support-btn ig" href="${CREATOR_LINKS.instagram}" target="_blank" rel="noopener">📷 Instagram</a>`);
+  if (hasDonationOption()) btns.push(`<a class="support-btn donate" href="../donate/donate.html" target="_blank">❤️ Doar</a>`);
+  document.getElementById("supportRow").innerHTML = btns.join("");
+  document.getElementById("supportSection").hidden = btns.length === 0;
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("versionText").textContent = `v${chrome.runtime.getManifest().version}`;
+  renderSupport();
+  loadData();
+});

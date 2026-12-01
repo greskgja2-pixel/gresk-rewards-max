@@ -1,0 +1,564 @@
+/**
+ * Barra horizontal "gamer" – Gresk Rewards MAX
+ *
+ * Aparece fixa (embaixo ou em cima) em qualquer site enquanto o usuário navega, mostrando
+ * o que já foi feito e o que falta no dia. Lê direto do chrome.storage e atualiza ao vivo.
+ *
+ * Regras:
+ * - Content script autocontido (sem import).
+ * - Shadow DOM fechado: o CSS do site não quebra a barra e a barra não quebra o site.
+ * - NÃO roda em domínios da Microsoft (exclude_matches no manifest) para não injetar DOM
+ *   nas páginas que a Microsoft monitora.
+ */
+
+(() => {
+  if (window.top !== window) return;                       // só na página principal, nunca em iframes
+  if (document.getElementById("rmbr-root")) return;        // já injetada
+
+  const LEVEL_LABELS = { membro: "Membro", prata: "Prata", ouro: "Ouro" };
+  const SEARCH_LIMITS = { membro: 15, prata: 30, ouro: 60 };
+
+  // Função: cada cópia precisa de um id de degradê próprio (defs dentro de display:none não renderizam)
+  const joystickSvg = id => `
+    <svg viewBox="1 12 62 46" aria-hidden="true">
+      <defs>
+        <linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#ff3cac"/>
+          <stop offset=".5" stop-color="#7b5cff"/>
+          <stop offset="1" stop-color="#00d2ff"/>
+        </linearGradient>
+      </defs>
+      <path d="M19 18h26c8.5 0 13.6 6.3 15.4 14.4l2 9.6c1.3 6.4-2.8 11-8.3 11-4 0-6.2-2.2-9-6l-2.6-3.6H21.5L18.9 47c-2.8 3.8-5 6-9 6-5.5 0-9.6-4.6-8.3-11l2-9.6C5.4 24.3 10.5 18 19 18z" fill="url(#${id})"/>
+      <rect x="12.5" y="31" width="13" height="4.4" rx="1.2" fill="#fff"/>
+      <rect x="16.8" y="26.7" width="4.4" height="13" rx="1.2" fill="#fff"/>
+      <circle cx="45" cy="28.5" r="3.2" fill="#39ff14"/>
+      <circle cx="51.5" cy="34.5" r="3.2" fill="#ffd60a"/>
+      <circle cx="38.5" cy="34.5" r="3.2" fill="#00e5ff"/>
+      <circle cx="45" cy="40.5" r="3.2" fill="#ff4d6d"/>
+    </svg>`;
+
+  const CSS = `
+    :host { all: initial; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    .wrap {
+      position: fixed; left: 0; right: 0; z-index: 2147483646;
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+      color: #f4f1ff; font-size: 12.5px; line-height: 1.2;
+    }
+    .wrap.bottom { bottom: 0; }
+    .wrap.top { top: 0; }
+    .wrap.left, .wrap.right { top: 0; bottom: 0; right: auto; width: 178px; }
+    .wrap.right { left: auto; right: 0; }
+
+    .bar {
+      display: flex; align-items: center; gap: 8px;
+      height: 46px; padding: 0 10px;
+      background: linear-gradient(90deg, #130b2e 0%, #1b0f3d 45%, #0b1838 100%);
+      box-shadow: 0 -6px 24px rgba(123, 92, 255, .25);
+      overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+      position: relative;
+    }
+    .bar::-webkit-scrollbar { display: none; }
+    .wrap.bottom .bar { border-top: 3px solid transparent; border-image: linear-gradient(90deg,#ff3cac,#ffd60a,#39ff14,#00e5ff,#7b5cff) 1; }
+    .wrap.top .bar { border-bottom: 3px solid transparent; border-image: linear-gradient(90deg,#ff3cac,#ffd60a,#39ff14,#00e5ff,#7b5cff) 1; box-shadow: 0 6px 24px rgba(123,92,255,.25); }
+
+    .logo { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding-right: 4px; }
+    .logo svg { width: 30px; height: 30px; filter: drop-shadow(0 0 6px rgba(255,60,172,.6)); }
+    /* Marca: "REWARDS MAX" e, embaixo do MAX, "GRESK" com metade do tamanho */
+    .brand { display: inline-flex; align-items: flex-start; gap: 5px; font-weight: 900; text-transform: uppercase; line-height: 1; }
+    .brand .w, .brand .max {
+      font-size: 16px; letter-spacing: .5px;
+      background: linear-gradient(90deg,#ff3cac,#ffd60a,#39ff14,#00e5ff);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .brand .max { background: linear-gradient(90deg,#39ff14,#00e5ff); -webkit-background-clip: text; background-clip: text; }
+    .brand .maxcol { display: inline-flex; flex-direction: column; align-items: center; }
+    .brand .gresk { font-size: 8px; letter-spacing: 1.5px; color: #ffd60a; margin-top: 2px; text-shadow: 0 0 6px rgba(255,214,10,.6); }
+
+    .score {
+      flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 3px 10px; border-radius: 8px;
+      background: #000; border: 2px solid #39ff14; box-shadow: 0 0 10px rgba(57,255,20,.45) inset;
+      font-family: "Consolas", "Courier New", monospace;
+    }
+    .score small { font-size: 9px; color: #9dffb0; letter-spacing: 1px; }
+    .score b { font-size: 15px; color: #39ff14; text-shadow: 0 0 6px #39ff14; }
+
+    .chip {
+      flex-shrink: 0; display: flex; align-items: center; gap: 7px;
+      height: 34px; padding: 0 10px; border-radius: 10px;
+      background: rgba(255,255,255,.06); border: 1.5px solid var(--c, #7b5cff);
+      cursor: pointer; transition: transform .12s, background .12s; white-space: nowrap;
+      font: inherit; color: inherit;
+    }
+    .chip:hover { transform: translateY(-1px); background: rgba(255,255,255,.12); }
+    .chip .ico { font-size: 16px; }
+    .chip .txt { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+    .chip .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: .6px; opacity: .8; }
+    .chip .val { font-weight: 800; font-size: 13px; }
+    .chip .meter { width: 56px; height: 4px; border-radius: 3px; background: rgba(255,255,255,.15); overflow: hidden; }
+    .chip .meter i { display: block; height: 100%; background: var(--c); width: 0; }
+    .chip.done { --c: #39ff14; background: rgba(57,255,20,.12); }
+    .chip.done .val::after { content: " ✔"; color: #39ff14; }
+    .chip.todo { --c: #ffd60a; }
+    .chip.alert { --c: #ff8a00; animation: pulse 1.4s infinite; }
+    .chip.running { --c: #00e5ff; animation: pulse 1.1s infinite; }
+    @keyframes pulse { 50% { box-shadow: 0 0 14px var(--c); } }
+
+    .spacer { flex: 1; min-width: 6px; }
+
+    .coins { --c: #ffd60a; cursor: default; }
+    .level { --c: #ff3cac; cursor: default; }
+
+    .btn {
+      flex-shrink: 0; width: 30px; height: 30px; border-radius: 8px; border: none;
+      background: rgba(255,255,255,.08); color: #fff; font-size: 15px; cursor: pointer;
+    }
+    .btn:hover { background: rgba(255,255,255,.18); }
+    .sync-info { flex-shrink: 0; font-size: 10.5px; opacity: .7; }
+
+    /* Botão Sincronizar bem visível */
+    .syncbtn {
+      flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 30px; padding: 0 12px; border: none; border-radius: 8px; cursor: pointer;
+      background: linear-gradient(135deg, #00e5ff, #39ff14); color: #0b1838;
+      font: 800 12px "Segoe UI", system-ui, sans-serif; white-space: nowrap;
+      box-shadow: 0 0 10px rgba(0, 229, 255, .45);
+    }
+    .syncbtn:hover { filter: brightness(1.1); }
+    .syncbtn .ic { display: inline-block; font-size: 14px; }
+    .syncbtn.spin { background: linear-gradient(135deg, #7b5cff, #00e5ff); color: #fff; cursor: progress; }
+    .syncbtn.spin .ic { animation: rmbrSpin 1s linear infinite; }
+    .syncbtn.ok { background: #39ff14; }
+    @keyframes rmbrSpin { to { transform: rotate(360deg); } }
+    .wrap.left .syncbtn, .wrap.right .syncbtn { width: 100%; }
+    .panel .syncbtn { width: 100%; margin-top: 4px; }
+    .sync-info.err { color: #ff8a8a; opacity: 1; }
+
+    .bubble {
+      position: fixed; right: 16px; width: 52px; height: 52px; border-radius: 50%;
+      border: 3px solid transparent; cursor: grab; padding: 6px; touch-action: none; user-select: none;
+      background: linear-gradient(#130b2e,#130b2e) padding-box, linear-gradient(135deg,#ff3cac,#ffd60a,#39ff14,#00e5ff) border-box;
+      box-shadow: 0 4px 18px rgba(123,92,255,.5); z-index: 2147483646; display: none;
+    }
+    .bubble svg { width: 100%; height: 100%; display: block; pointer-events: none; }
+    .bubble.dragging { cursor: grabbing; transform: scale(1.08); box-shadow: 0 8px 26px rgba(255,60,172,.6); }
+    .bubble.custom { right: auto !important; bottom: auto !important; }
+
+    /* Barra de progresso do dia (estilo XP de videogame) */
+    .xp {
+      flex-shrink: 0; width: 190px; display: flex; flex-direction: column; gap: 3px;
+      padding: 4px 9px; border-radius: 9px; background: rgba(0,0,0,.35); border: 1.5px solid #7b5cff;
+    }
+    .xp-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 9.5px; letter-spacing: .8px; text-transform: uppercase; }
+    .xp-top b { font: 900 14px "Consolas","Courier New",monospace; color: #00e5ff; text-shadow: 0 0 6px #00e5ff; letter-spacing: 0; }
+    .xp-bar {
+      position: relative; height: 9px; border-radius: 5px; overflow: hidden;
+      background: repeating-linear-gradient(90deg, rgba(255,255,255,.1) 0 9px, rgba(255,255,255,.04) 9px 10px);
+    }
+    .xp-bar i {
+      position: absolute; top: 0; bottom: 0; left: 0; border-radius: 5px; width: 0; overflow: hidden;
+      background: linear-gradient(90deg,#ff3cac,#ffd60a,#39ff14,#00e5ff);
+      box-shadow: 0 0 8px rgba(0,229,255,.6); transition: width .5s;
+    }
+    .xp-bar i::after {
+      content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 50%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent);
+      animation: xpShine 2.2s infinite;
+    }
+    @keyframes xpShine { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+    .xp small { font-size: 9.5px; opacity: .75; }
+    .xp.full { border-color: #ffd60a; box-shadow: 0 0 12px rgba(255,214,10,.5); }
+    .xp.full .xp-top b { color: #ffd60a; text-shadow: 0 0 8px #ffd60a; }
+    .wrap.left .xp, .wrap.right .xp { width: 100%; }
+
+    /* Barra vertical (esquerda/direita) */
+    .wrap.left .bar, .wrap.right .bar {
+      flex-direction: column; align-items: stretch; height: 100%; padding: 10px 8px;
+      overflow-y: auto; overflow-x: hidden; gap: 7px;
+    }
+    .wrap.left .bar { border-right: 3px solid transparent; border-image: linear-gradient(180deg,#ff3cac,#ffd60a,#39ff14,#00e5ff,#7b5cff) 1; box-shadow: 6px 0 24px rgba(123,92,255,.25); }
+    .wrap.right .bar { border-left: 3px solid transparent; border-image: linear-gradient(180deg,#ff3cac,#ffd60a,#39ff14,#00e5ff,#7b5cff) 1; box-shadow: -6px 0 24px rgba(123,92,255,.25); }
+    .wrap.left .chip, .wrap.right .chip { height: auto; min-height: 40px; padding: 6px 8px; }
+    .wrap.left .chip .meter, .wrap.right .chip .meter { width: 100%; }
+    .wrap.left .chip .txt, .wrap.right .chip .txt { flex: 1; min-width: 0; }
+    .wrap.left .chip .val, .wrap.right .chip .val { white-space: normal; }
+    .wrap.left .logo, .wrap.right .logo { justify-content: center; }
+    .wrap.left .score, .wrap.right .score { align-self: center; }
+
+    .wrap.top .long, .wrap.bottom .long { display: none; }
+    /* Controles sempre visíveis, mesmo quando os chips rolam */
+    .wrap.top .ctrls, .wrap.bottom .ctrls {
+      position: sticky; right: -10px; margin-right: -10px; padding: 0 10px 0 8px; height: 100%;
+      background: linear-gradient(90deg, rgba(11,24,56,0), #0b1838 14px);
+    }
+    .wrap.left .ctrls, .wrap.right .ctrls {
+      position: sticky; bottom: -10px; margin-bottom: -10px; padding: 8px 0 10px;
+      background: linear-gradient(180deg, rgba(19,11,46,0), #130b2e 12px);
+    }
+    .ctrls { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .wrap.left .ctrls, .wrap.right .ctrls { flex-wrap: wrap; justify-content: center; }
+    .wrap.left .sync-info, .wrap.right .sync-info { width: 100%; text-align: center; }
+    .btn.min { background: linear-gradient(135deg,#ff3cac,#7b5cff); font-weight: 900; }
+    .bubble .dot {
+      position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px;
+      border-radius: 10px; background: #ff4d6d; color: #fff; font: 800 11px/20px "Segoe UI", sans-serif; text-align: center;
+    }
+    .bubble .dot.ok { background: #39ff14; color: #0b1838; }
+    .wrap.bottom .bubble, .wrap.left .bubble, .wrap.right .bubble { bottom: 16px; }
+    .wrap.top .bubble { top: 16px; }
+    .wrap.left .bubble { right: auto; left: 16px; }
+    /* Painel do Daily Set */
+    .panel {
+      position: fixed; width: 320px; max-width: calc(100vw - 20px); display: none;
+      border-radius: 12px; padding: 12px; color: #f4f1ff;
+      border: 2px solid transparent;
+      background: linear-gradient(#130b2e,#130b2e) padding-box, linear-gradient(135deg,#ff3cac,#ffd60a,#39ff14,#00e5ff) border-box;
+      box-shadow: 0 8px 28px rgba(0,0,0,.45); z-index: 2147483647;
+    }
+    .panel.open { display: block; }
+    .wrap.bottom .panel { bottom: 58px; left: 10px; }
+    .wrap.top .panel { top: 58px; left: 10px; }
+    .wrap.left .panel { left: 188px; top: 10px; }
+    .wrap.right .panel { right: 188px; top: 10px; }
+    .panel h4 { font-size: 14px; font-weight: 900; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
+    .panel p { font-size: 11.5px; opacity: .8; margin-bottom: 10px; line-height: 1.35; }
+    .panel .x { background: none; border: none; color: #fff; font-size: 16px; cursor: pointer; opacity: .7; }
+    .item { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 9px; background: rgba(255,255,255,.06); margin-bottom: 6px; }
+    .item .n { width: 22px; height: 22px; border-radius: 50%; background: #ffd60a; color: #130b2e; font-weight: 900; font-size: 12px; display: grid; place-items: center; flex-shrink: 0; }
+    .item.ok .n { background: #39ff14; }
+    .item .t { flex: 1; font-size: 12.5px; font-weight: 700; line-height: 1.25; }
+    .item .t small { display: block; font-weight: 500; opacity: .7; font-size: 10.5px; }
+    .item .go {
+      flex-shrink: 0; border: none; border-radius: 8px; padding: 6px 10px; cursor: pointer;
+      background: linear-gradient(135deg,#ff3cac,#7b5cff); color: #fff; font-weight: 800; font-size: 12px;
+    }
+    .item.ok .go { background: rgba(57,255,20,.2); color: #39ff14; cursor: default; }
+
+    .collapsed .bar, .collapsed .panel { display: none; }
+    .collapsed .bubble { display: block; }
+  `;
+
+  // ---------- DOM ----------
+  const host = document.createElement("div");
+  host.id = "rmbr-root";
+  const root = host.attachShadow({ mode: "closed" });
+  root.innerHTML = `<style>${CSS}</style>
+    <div class="wrap bottom" id="wrap">
+      <div class="bar" id="bar"></div>
+      <div class="panel" id="panel"></div>
+      <button class="bubble" id="bubble" title="Clique para abrir a barra · Arraste para mover · Duplo clique volta ao canto">${joystickSvg("rmbrPadBubble")}<span class="dot" id="dot"></span></button>
+    </div>`;
+  const $ = id => root.getElementById(id);
+
+  let data = null, settings = {}, session = null, collapsed = false, hiddenToday = false, panelOpen = false, update = null;
+  // Estado do botão Sincronizar: "idle" | "syncing" | "ok"
+  let syncState = "idle", syncBaseline = null, syncTimer = null;
+
+  function syncButton(label = "Sincronizar") {
+    if (syncState === "syncing") return `<button class="syncbtn spin" data-act="sync" title="Lendo seus pontos no Rewards…"><span class="ic">🔄</span>Sincronizando…</button>`;
+    if (syncState === "ok") return `<button class="syncbtn ok" data-act="sync" title="Dados atualizados"><span class="ic">✔</span>Atualizado!</button>`;
+    return `<button class="syncbtn" data-act="sync" title="Buscar agora seus pontos e tarefas no Rewards"><span class="ic">🔄</span>${esc(label)}</button>`;
+  }
+
+  function finishSync(ok) {
+    clearTimeout(syncTimer);
+    syncState = ok ? "ok" : "idle";
+    render();
+    if (ok) setTimeout(() => { if (syncState === "ok") { syncState = "idle"; render(); } }, 3000);
+  }
+
+  async function startSync() {
+    if (syncState === "syncing") return;
+    syncState = "syncing";
+    syncBaseline = { lastSync: data?.lastSync || null, syncError: data?.syncError || null };
+    render();
+    // Segurança: se em 60 s nada mudou, volta ao normal
+    syncTimer = setTimeout(() => finishSync(false), 60000);
+    const res = await send({ type: "SYNC_NOW" });
+    if (res && res.success === false) finishSync(false);
+  }
+
+  const pct = (c, m) => (m > 0 ? Math.min(100, Math.round((c / m) * 100)) : 0);
+  const fmt = n => Number(n || 0).toLocaleString("pt-BR");
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  function ago(iso) {
+    if (!iso) return "nunca";
+    const m = Math.round((Date.now() - new Date(iso)) / 60000);
+    if (m < 1) return "agora";
+    if (m < 60) return `há ${m} min`;
+    const h = Math.round(m / 60);
+    return h < 24 ? `há ${h} h` : `há ${Math.round(h / 24)} d`;
+  }
+  const send = msg => chrome.runtime.sendMessage(msg).catch(() => {});
+
+  function chip({ id, cls, color, ico, lbl, val, meter, title }) {
+    const style = color ? ` style="--c:${color}"` : "";
+    const m = meter != null ? `<span class="meter"><i style="width:${meter}%"></i></span>` : "";
+    return `<button class="chip ${cls || ""}" data-act="${id}"${style} title="${esc(title || "")}">
+      <span class="ico">${ico}</span>
+      <span class="txt"><span class="lbl">${esc(lbl)}</span><span class="val">${esc(val)}</span>${m}</span>
+    </button>`;
+  }
+
+  // ---------- Render ----------
+  function render() {
+    const wrap = $("wrap");
+    const pos = ["top", "bottom", "left", "right"].includes(settings.overlayPosition) ? settings.overlayPosition : "bottom";
+    wrap.className = `wrap ${pos}${collapsed ? " collapsed" : ""}`;
+
+    if (!data || settings.showOverlay === false || hiddenToday) {
+      host.style.display = "none";
+      return;
+    }
+    host.style.display = "";
+
+    const level = data.level || "membro";
+    const synced = !!data.lastSync;
+    const sp = data.searchProgress || {};
+    const sMax = sp.max || SEARCH_LIMITS[level];
+    const sDone = synced && sp.current >= sMax;
+    const ds = data.dailySet || {};
+    const dsDone = ds.total > 0 && ds.completed >= ds.total;
+    const bing = data.streaks?.bing;
+    const xboxDone = data.tasks?.xboxDaily === true;
+    const running = session?.status === "running";
+
+    // Placar: tarefas do dia que contam
+    const goals = [sDone, dsDone, xboxDone];
+    const doneCount = goals.filter(Boolean).length;
+
+    let html = `
+      <div class="logo">${joystickSvg("rmbrPadBar")}<span class="brand"><span class="w">Rewards</span><span class="maxcol"><span class="max">Max</span><span class="gresk">Gresk</span></span></span></div>
+      <div class="score" title="Tarefas do dia concluídas"><small>HOJE</small><b>${doneCount}/${goals.length}</b></div>
+      ${xpBar(synced, sp, sMax, ds, xboxDone)}`;
+
+    if (update?.available) {
+      html += chip({ id: "update", cls: "alert", color: "#ff3cac", ico: "🚀", lbl: "Nova versão", val: `Atualizar p/ ${update.latest}`, title: "Clique para ver como atualizar a extensão" });
+    }
+
+    if (data.needsLogin) {
+      html += chip({ id: "login", cls: "alert", ico: "🔐", lbl: "Conta", val: "Fazer login", title: "Clique para entrar na sua conta Microsoft" });
+    }
+
+    html += running
+      ? chip({ id: "noop", cls: "running", ico: "🔎", lbl: "Pesquisando…", val: `${session.index}/${session.total}`, meter: pct(session.index, session.total), title: "Pesquisas automáticas em andamento" })
+      : chip({ id: "search", cls: sDone ? "done" : "todo", ico: "🔎", lbl: "Pesquisas", val: synced ? `${sp.current}/${sMax}` : `?/${sMax}`, meter: pct(sp.current, sMax), title: sDone ? "Pesquisas de hoje completas" : "Clique para fazer as pesquisas" });
+
+    html += chip({ id: "dailyset", cls: dsDone ? "done" : "todo", ico: "📅", lbl: "Daily Set", val: ds.total ? `${ds.completed}/${ds.total}` : "–", meter: pct(ds.completed, ds.total), title: "Clique para ver as 3 atividades de hoje" });
+
+    if (bing) {
+      html += chip({ id: "streak", cls: bing.todayDone ? "done" : "todo", color: "#ff8a00", ico: "🔥", lbl: "Série Bing", val: `${bing.days}/7 dias`, title: "Pesquise no Bing todo dia para manter a série" });
+    }
+
+    html += chip({ id: "xbox", cls: xboxDone ? "done" : "todo", ico: "🎮", lbl: "Xbox Daily Play", val: xboxDone ? "Feito" : "Jogar 15 min", title: xboxDone ? "Clique para desmarcar" : "Jogou hoje no Xbox/Game Pass? Clique para marcar como feito" });
+
+    const claim = data.pointsToClaim;
+    if (claim?.points > 0) {
+      const until = claim.expiresAt ? ` até ${new Date(claim.expiresAt).toLocaleDateString("pt-BR", { timeZone: "UTC", day: "2-digit", month: "2-digit" })}` : "";
+      html += chip({ id: "claim", cls: "alert", ico: "🎁", lbl: `Reivindicar${until}`, val: `${fmt(claim.points)} pts`, title: "Pontos esperando você clicar em reivindicar no dashboard – eles expiram!" });
+    }
+
+    html += `<span class="spacer"></span>`;
+
+    html += chip({ id: "noop", cls: "coins", ico: "🪙", lbl: "Saldo", val: synced ? fmt(data.totalPoints) : "–" });
+    const lp = data.levelProgress;
+    const target = LEVEL_LABELS[data.levelTarget] || (level === "membro" ? "Prata" : "Ouro");
+    html += chip({
+      id: "noop", cls: "level", ico: level === "ouro" ? "🥇" : level === "prata" ? "🥈" : "🎖️",
+      lbl: LEVEL_LABELS[level], val: level === "ouro" ? "Nível máximo" : lp ? `${fmt(lp.current)}/${fmt(lp.max)} → ${target}` : `rumo à ${target}`,
+      meter: level === "ouro" ? 100 : lp ? pct(lp.current, lp.max) : null, title: "Pontos do mês para o próximo nível"
+    });
+
+    const err = data.syncError && !data.needsLogin;
+    html += `<div class="ctrls">
+      <span class="sync-info ${err ? "err" : ""}" title="${esc(data.syncError || "")}">${err ? "⚠️ " : ""}<span class="long">Sincronizado </span>${ago(data.lastSync)}</span>
+      ${syncButton()}
+      <button class="btn" data-act="options" title="Configurações">⚙️</button>
+      <button class="btn min" data-act="collapse" title="Minimizar (vira um botão de controle no canto)">–</button>
+      <button class="btn" data-act="hide" title="Esconder a barra até amanhã">✕</button>
+    </div>`;
+
+    $("bar").innerHTML = html;
+    applyBubblePos();
+
+    renderPanel(ds);
+
+    const pending = goals.length - doneCount + (claim?.points > 0 ? 1 : 0);
+    const dot = $("dot");
+    dot.textContent = pending > 0 ? String(pending) : "✔";
+    dot.className = `dot${pending > 0 ? "" : " ok"}`;
+  }
+
+  function renderPanel(ds) {
+    const panel = $("panel");
+    panel.classList.toggle("open", panelOpen);
+    if (!panelOpen) return;
+    const items = ds.items || [];
+    const list = items.length
+      ? items.map((it, i) => `
+          <div class="item ${it.complete ? "ok" : ""}">
+            <span class="n">${it.complete ? "✔" : i + 1}</span>
+            <span class="t">${esc(it.title)}<small>${it.points} pontos</small></span>
+            <button class="go" data-act="ds-item" data-index="${i}">${it.complete ? "Feito" : "Fazer ▶"}</button>
+          </div>`).join("")
+      : `<p>Ainda não tenho a lista de hoje. Clique em Sincronizar.</p>`;
+    panel.innerHTML = `
+      <h4>📅 Daily Set de hoje <button class="x" data-act="ds-close" title="Fechar">✕</button></h4>
+      <p>Clique em <b>Fazer</b>: abro o Rewards com o cartão destacado. Clique nele lá (é o clique no
+      Rewards que conta os pontos). Se for quiz ou enquete, responda.</p>
+      ${list}
+      ${syncButton("Já fiz? Sincronizar")}`;
+  }
+
+  /**
+   * Progresso do dia em pontos: pesquisas + Daily Set + Xbox Daily Play (estimado em 10 pts, marcado à mão).
+   * Só conta o que a extensão acompanha — não inclui bônus avulsos.
+   */
+  const XBOX_DAILY_PTS = 10;
+  function xpBar(synced, sp, sMax, ds, xboxDone) {
+    const sPts = synced ? Math.min(sp.current || 0, sMax) : 0;
+    const dsMax = ds.pointsMax || 30;
+    const dsPts = Math.min(ds.pointsEarned ?? (ds.completed || 0) * 10, dsMax);
+    const earned = sPts + dsPts + (xboxDone ? XBOX_DAILY_PTS : 0);
+    const max = sMax + dsMax + XBOX_DAILY_PTS;
+    const p = pct(earned, max);
+    const tip = `Pesquisas ${sPts}/${sMax} · Daily Set ${dsPts}/${dsMax} · Xbox ${xboxDone ? XBOX_DAILY_PTS : 0}/${XBOX_DAILY_PTS}`;
+    return `<div class="xp ${p >= 100 ? "full" : ""}" title="${esc(tip)}">
+      <div class="xp-top"><span>Progresso do dia</span><b>${p >= 100 ? "100% 🏆" : p + "%"}</b></div>
+      <div class="xp-bar"><i style="width:${p}%"></i></div>
+      <small>${earned}/${max} pts de hoje</small>
+    </div>`;
+  }
+
+  // ---------- Bolinha arrastável ----------
+  // Posição salva em storage.local (overlayBubblePos = { x, y } em px a partir do canto superior esquerdo)
+  let bubblePos = null, drag = null, suppressBubbleClick = false;
+  const BUBBLE = 52;
+
+  function applyBubblePos() {
+    const b = $("bubble");
+    if (!bubblePos) { b.classList.remove("custom"); b.style.left = ""; b.style.top = ""; return; }
+    const x = Math.max(4, Math.min(window.innerWidth - BUBBLE - 4, bubblePos.x));
+    const y = Math.max(4, Math.min(window.innerHeight - BUBBLE - 4, bubblePos.y));
+    b.classList.add("custom");
+    b.style.left = `${x}px`;
+    b.style.top = `${y}px`;
+  }
+
+  const bubbleEl = $("bubble");
+  bubbleEl.addEventListener("pointerdown", (e) => {
+    const r = bubbleEl.getBoundingClientRect();
+    drag = { sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false };
+    try { bubbleEl.setPointerCapture(e.pointerId); } catch { /* evento sintético */ }
+  });
+  bubbleEl.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if (!drag.moved && Math.hypot(dx, dy) < 5) return;     // menos de 5 px = clique, não arrasto
+    drag.moved = true;
+    bubbleEl.classList.add("dragging");
+    bubblePos = { x: drag.ox + dx, y: drag.oy + dy };
+    applyBubblePos();
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    const moved = drag.moved;
+    drag = null;
+    bubbleEl.classList.remove("dragging");
+    if (moved) {
+      suppressBubbleClick = true;                           // o click logo após o arrasto não abre a barra
+      chrome.storage.local.set({ overlayBubblePos: bubblePos });
+    }
+  };
+  bubbleEl.addEventListener("pointerup", endDrag);
+  bubbleEl.addEventListener("pointercancel", endDrag);
+  bubbleEl.addEventListener("dblclick", () => {             // duplo clique: volta ao canto padrão
+    bubblePos = null;
+    chrome.storage.local.remove("overlayBubblePos");
+    applyBubblePos();
+  });
+  window.addEventListener("resize", applyBubblePos);
+
+  // ---------- Ações ----------
+  root.addEventListener("click", async (e) => {
+    if (e.target.closest("#bubble")) {
+      if (suppressBubbleClick) { suppressBubbleClick = false; return; }
+      collapsed = false;
+      chrome.storage.local.set({ overlayCollapsed: false });
+      render();
+      return;
+    }
+    const el = e.target.closest("[data-act]");
+    if (!el) return;
+    switch (el.dataset.act) {
+      case "search": send({ type: "START_SEARCHES" }); break;
+      case "dailyset":
+        panelOpen = !panelOpen;
+        render();
+        break;
+      case "ds-close":
+        panelOpen = false;
+        render();
+        break;
+      case "ds-item": {
+        const it = data?.dailySet?.items?.[Number(el.dataset.index)];
+        if (it && !it.complete) send({ type: "OPEN_DAILYSET", index: Number(el.dataset.index), title: it.title });
+        break;
+      }
+      case "claim": send({ type: "OPEN_DASHBOARD" }); break;
+      case "login": send({ type: "OPEN_LOGIN" }); break;
+      case "sync": startSync(); break;
+      case "options": send({ type: "OPEN_OPTIONS" }); break;
+      case "update": send({ type: "OPEN_UPDATE" }); break;
+      case "xbox": send({ type: "TOGGLE_TASK", taskKey: "xboxDaily" }); break;
+      case "collapse":
+        collapsed = true;
+        chrome.storage.local.set({ overlayCollapsed: true });
+        render();
+        break;
+      case "hide":
+        hiddenToday = true;
+        chrome.storage.local.set({ overlayHiddenDate: today() });
+        render();
+        break;
+    }
+  });
+
+  // ---------- Dados ----------
+  async function load() {
+    try {
+      const local = await chrome.storage.local.get(["rewardsData", "settings", "overlayCollapsed", "overlayHiddenDate", "overlayBubblePos", "updateInfo"]);
+      update = local.updateInfo || null;
+      if (!drag) bubblePos = local.overlayBubblePos || null;
+      data = local.rewardsData || null;
+      settings = local.settings || {};
+      collapsed = !!local.overlayCollapsed;
+      hiddenToday = local.overlayHiddenDate === today();
+      try {
+        session = (await chrome.storage.session.get("searchSession")).searchSession || null;
+      } catch { session = null; } // sem acesso ao storage.session neste contexto
+
+      // Terminou a sincronização pedida pelo botão? (lastSync novo = ok; erro novo = falhou)
+      if (syncState === "syncing" && data && syncBaseline) {
+        if (data.lastSync && data.lastSync !== syncBaseline.lastSync) { finishSync(true); return; }
+        if (data.syncError && data.syncError !== syncBaseline.syncError) { finishSync(false); return; }
+      }
+      render();
+    } catch {
+      // extensão recarregada: este content script ficou órfão
+      host.remove();
+    }
+  }
+
+  chrome.storage.onChanged.addListener(() => load());
+
+  // Esconde em tela cheia (vídeos, jogos)
+  document.addEventListener("fullscreenchange", () => {
+    host.style.visibility = document.fullscreenElement ? "hidden" : "";
+  });
+
+  (document.body || document.documentElement).appendChild(host);
+  load();
+})();

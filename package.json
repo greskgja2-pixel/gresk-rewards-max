@@ -1,0 +1,18 @@
+{
+  "name": "rewards-max-br",
+  "version": "1.1.0",
+  "description": "Gresk Rewards MAX – extensão Chrome/Edge para maximizar Microsoft Rewards no Brasil",
+  "private": true,
+  "scripts": {
+    "build": "echo 'Build manual - copie a pasta para chrome://extensions'",
+    "zip": "zip -r rewards-max-br.zip . -x 'node_modules/*' '.git/*' '*.zip'"
+  },
+  "keywords": [
+    "microsoft-rewards",
+    "bing",
+    "chrome-extension",
+    "brasil"
+  ],
+  "author": "Gresk",
+  "license": "MIT"
+}

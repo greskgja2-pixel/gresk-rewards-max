@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atualizar – Gresk Rewards MAX</title>
+  <link rel="stylesheet" href="update.css" />
+</head>
+<body>
+  <main class="card">
+    <img src="../assets/icons/icon128.png" alt="" width="72" height="72" class="icon" />
+    <h1 id="title">Atualização da extensão</h1>
+    <p class="versions">Você tem a <b id="current">v?</b> · Mais nova: <b id="latest">v?</b></p>
+
+    <section id="notesBox" class="notes" hidden>
+      <h2>O que mudou</h2>
+      <ul id="notes"></ul>
+    </section>
+
+    <section id="steps" class="steps">
+      <h2>Como atualizar (2 minutos)</h2>
+      <ol>
+        <li>
+          <b>Jeito fácil:</b> abra a pasta onde você instalou a extensão e dê <b>dois cliques em
+          <code>ATUALIZAR.bat</code></b>. Ele baixa a versão nova e substitui os arquivos sozinho.
+        </li>
+        <li>
+          <b>Ou manual:</b> clique em <b>Baixar atualização</b>, extraia o .zip e copie tudo que está dentro da
+          pasta extraída <b>por cima</b> da pasta da extensão (substituir arquivos).
+        </li>
+        <li>Volte aqui e clique em <b>Recarregar extensão</b>. Pronto!</li>
+      </ol>
+      <div class="buttons">
+        <a id="download" class="btn primary" href="#" target="_blank" rel="noopener">⬇️ Baixar atualização</a>
+        <button id="reload" class="btn green">🔄 Já atualizei – recarregar extensão</button>
+      </div>
+    </section>
+
+    <p id="upToDate" class="ok" hidden>✔ Você já está na versão mais nova. Nada a fazer!</p>
+    <p id="error" class="err" hidden></p>
+
+    <button id="check" class="btn ghost">Verificar de novo</button>
+    <p class="note">Seus pontos, configurações e posição da barra ficam salvos no navegador — não se perdem ao atualizar.</p>
+  </main>
+  <script type="module" src="update.js"></script>
+</body>
+</html>

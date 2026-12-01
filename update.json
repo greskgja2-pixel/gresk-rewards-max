@@ -1,0 +1,10 @@
+{
+  "version": "1.1.0",
+  "releasedAt": "2026-12-01",
+  "notes": [
+    "Atualizações pela nuvem: a extensão avisa quando sair versão nova",
+    "Barra com progresso do dia, botão de configurações e bolinha arrastável",
+    "Novo nome: Gresk Rewards MAX + botões YouTube, Instagram e Doar (Pix)"
+  ],
+  "download": "https://github.com/greskgja2-pixel/gresk-rewards-max/archive/refs/heads/main.zip"
+}

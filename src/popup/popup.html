@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gresk Rewards MAX</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header class="header">
+      <div class="logo">
+        <img class="logo-icon" src="../assets/icons/icon48.png" alt="" width="28" height="28" />
+        <span class="brand" title="Gresk Rewards MAX"><span class="w">Rewards</span><span class="maxcol"><span class="max">Max</span><span class="gresk">Gresk</span></span></span>
+      </div>
+      <div class="level-badge" id="levelBadge">Membro</div>
+    </header>
+
+    <!-- Pontos -->
+    <section class="points-section">
+      <div class="points-card">
+        <div class="points-label">Hoje</div>
+        <div class="points-value" id="pointsToday">0</div>
+      </div>
+      <div class="points-card">
+        <div class="points-label">Saldo</div>
+        <div class="points-value" id="totalPoints">0</div>
+      </div>
+      <div class="points-card">
+        <div class="points-label">Objetivo</div>
+        <div class="points-value" id="dailyGoal">50</div>
+      </div>
+    </section>
+
+    <!-- Nova versão disponível -->
+    <button class="update-alert" id="updateAlert" hidden></button>
+
+    <!-- Status da sincronização -->
+    <section class="sync-box" id="syncBox">
+      <span id="syncText">Ainda não sincronizado</span>
+      <button class="btn-link" id="btnSync">Sincronizar</button>
+    </section>
+
+    <!-- Pontos esperando "reivindicar" no dashboard (expiram) -->
+    <button class="claim-alert" id="claimAlert" hidden></button>
+
+    <!-- Pesquisas e Daily Set (dados do dashboard oficial) -->
+    <section class="level-progress">
+      <div class="progress-info">
+        <span>🔎 Pesquisas de hoje</span>
+        <span id="searchText">–</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="searchProgressFill"></div>
+      </div>
+      <div class="progress-info progress-info-gap">
+        <span>📅 Daily Set</span>
+        <span id="dailySetText">–</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="dailySetFill"></div>
+      </div>
+    </section>
+
+    <!-- Progresso do nível -->
+    <section class="level-progress">
+      <div class="progress-info">
+        <span id="levelText">Progresso para Prata</span>
+        <span id="levelPercent">0%</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="levelProgressFill"></div>
+      </div>
+    </section>
+
+    <!-- Lista de tarefas -->
+    <section class="tasks-section">
+      <h3>Tarefas de hoje <span class="task-score" id="taskScore">0/3</span></h3>
+      <ul class="task-list" id="taskList">
+        <!-- Preenchido via JS -->
+      </ul>
+    </section>
+
+    <!-- Botões de ação -->
+    <section class="actions">
+      <button class="btn btn-primary" id="btnDoAll">
+        ⚡ Fazer tudo possível agora
+      </button>
+      <div class="search-status" id="searchStatus"></div>
+      <div class="btn-row">
+        <button class="btn btn-secondary" id="btnOpenDashboard">
+          Dashboard
+        </button>
+        <button class="btn btn-secondary" id="btnXbox">
+          Xbox Quests
+        </button>
+      </div>
+    </section>
+
+    <!-- Troféus recentes -->
+    <section class="trophies-section" id="trophiesSection">
+      <h3>Troféus</h3>
+      <div class="trophies-list" id="trophiesList">
+        <!-- Preenchido via JS -->
+      </div>
+    </section>
+
+    <!-- Apoie o criador (botões só aparecem se o link estiver configurado em constants.js → CREATOR_LINKS) -->
+    <section class="support" id="supportSection" hidden>
+      <h3>Apoie o Gresk</h3>
+      <div class="support-row" id="supportRow"></div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <a href="#" id="btnOptions">Configurações</a>
+      <span class="version" id="versionText"></span>
+    </footer>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

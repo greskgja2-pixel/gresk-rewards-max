@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Configurações – Gresk Rewards MAX</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>Configurações – Gresk Rewards MAX</h1>
+
+    <section class="section">
+      <h2>Automação</h2>
+
+      <label class="switch-label">
+        <input type="checkbox" id="autoSearch" />
+        <span>Ativar buscas automáticas</span>
+      </label>
+
+      <label class="switch-label">
+        <input type="checkbox" id="humanMode" checked disabled />
+        <span>Modo humano (sempre ativo por segurança)</span>
+      </label>
+
+      <div class="field">
+        <label>Delay mínimo entre buscas (segundos)</label>
+        <input type="number" id="delayMin" min="5" max="30" value="8" />
+      </div>
+
+      <div class="field">
+        <label>Delay máximo entre buscas (segundos)</label>
+        <input type="number" id="delayMax" min="10" max="60" value="25" />
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Notificações</h2>
+
+      <label class="switch-label">
+        <input type="checkbox" id="notifications" checked />
+        <span>Receber notificações diárias</span>
+      </label>
+
+      <label class="switch-label">
+        <input type="checkbox" id="xboxReminders" checked />
+        <span>Lembretes de Xbox / Game Pass</span>
+      </label>
+    </section>
+
+    <section class="section">
+      <h2>Barra nas páginas</h2>
+
+      <label class="switch-label">
+        <input type="checkbox" id="showOverlay" checked />
+        <span>Mostrar a barra de progresso enquanto navego</span>
+      </label>
+
+      <div class="field">
+        <label>Posição da barra</label>
+        <select id="overlayPosition">
+          <option value="bottom">Embaixo (horizontal)</option>
+          <option value="top">Em cima (horizontal)</option>
+          <option value="left">Na esquerda (vertical)</option>
+          <option value="right">Na direita (vertical)</option>
+        </select>
+      </div>
+      <p class="note">Use o botão <strong>–</strong> na barra para minimizar: ela vira um botão de controle no canto da tela (clique nele para abrir de novo). O <strong>✕</strong> esconde até amanhã.<br />
+      A barra não aparece nos sites da Microsoft (Bing, Rewards, Xbox) por segurança.</p>
+    </section>
+
+    <section class="section">
+      <h2>Modo de uso</h2>
+      <select id="mode">
+        <option value="minimo-esforco">Mínimo esforço (recomendado)</option>
+        <option value="maximo">Máximo de pontos</option>
+      </select>
+    </section>
+
+    <div class="actions">
+      <button id="btnSave" class="btn-primary">Salvar configurações</button>
+      <button id="btnReset" class="btn-secondary">Restaurar padrões</button>
+    </div>
+
+    <p class="note">
+      As alterações são salvas localmente no seu navegador.
+      Nenhuma informação é enviada para servidores externos.
+    </p>
+  </div>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+{
+  "manifest_version": 3,
+  "name": "Gresk Rewards MAX",
+  "version": "1.1.0",
+  "description": "Maximize seus Microsoft Rewards points no Brasil com mínimo esforço. Buscas humanas, Daily Set, streaks, Xbox quests e dashboard completo.",
+  "icons": {
+    "16": "src/assets/icons/icon16.png",
+    "32": "src/assets/icons/icon32.png",
+    "48": "src/assets/icons/icon48.png",
+    "128": "src/assets/icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "src/assets/icons/icon16.png",
+      "32": "src/assets/icons/icon32.png",
+      "48": "src/assets/icons/icon48.png"
+    },
+    "default_title": "Gresk Rewards MAX"
+  },
+  "background": {
+    "service_worker": "src/background/service-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.bing.com/*",
+        "https://bing.com/*",
+        "https://rewards.bing.com/*",
+        "https://rewards.microsoft.com/*"
+      ],
+      "js": [
+        "src/content/content.js"
+      ],
+      "css": [
+        "src/content/content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "exclude_matches": [
+        "*://*.bing.com/*",
+        "*://bing.com/*",
+        "*://*.microsoft.com/*",
+        "*://*.live.com/*",
+        "*://*.microsoftonline.com/*",
+        "*://*.xbox.com/*",
+        "*://*.msn.com/*"
+      ],
+      "js": [
+        "src/overlay/overlay.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": [
+    "storage",
+    "alarms",
+    "notifications",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://www.bing.com/*",
+    "https://bing.com/*",
+    "https://rewards.bing.com/*",
+    "https://rewards.microsoft.com/*"
+  ],
+  "options_page": "src/options/options.html"
+}

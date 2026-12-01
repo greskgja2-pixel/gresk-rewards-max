@@ -1,0 +1,260 @@
+/**
+ * Content Script – Gresk Rewards MAX
+ * Roda nas páginas do Bing e do dashboard de Rewards.
+ *
+ * IMPORTANTE: content scripts declarados no manifest NÃO são módulos ES.
+ * Nada de `import` aqui (erro registrado no CLAUDE.md). Este arquivo é autocontido.
+ *
+ * No dashboard: busca o JSON que a própria página usa (mesma origem, cookies do usuário)
+ * e repassa CRU ao service worker, que faz o parse (dashboard-parser.js).
+ */
+
+(() => {
+  const TAG = "[Gresk Rewards MAX]";
+  const log = (...a) => console.log(TAG, ...a);
+
+  const host = window.location.hostname;
+  const isRewardsDashboard = host === "rewards.bing.com" || host === "rewards.microsoft.com";
+  const isBing = host === "www.bing.com" || host === "bing.com";
+  const isBingSearch = isBing && window.location.pathname.startsWith("/search");
+
+  // ✅ 2026-11-30: o dashboard novo (Next.js) embute os dados no HTML ("flight data").
+  // /api/getuserinfo NÃO funciona mais (redireciona e o fetch falha) — ver CLAUDE.md.
+  const PAGES = { dashboard: "/dashboard", earn: "/earn" };
+
+  let syncInFlight = null;
+
+  // Erro que indica que o usuário não está logado
+  class NotLoggedInError extends Error {}
+
+  // Mesma lógica de extractFlight() em dashboard-parser.js (content script não pode importar módulos)
+  function extractFlight(html) {
+    const parts = [];
+    const re = /self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g;
+    let m;
+    while ((m = re.exec(html))) {
+      try { parts.push(JSON.parse(m[1])); } catch { /* ignora */ }
+    }
+    return parts.join("");
+  }
+
+  async function fetchFlight(path, attempt = 1) {
+    const res = await fetch(path, { credentials: "include" });
+    // 5xx = instabilidade do servidor da Microsoft (visto: 503). Tenta de novo até 2x com espera.
+    if (res.status >= 500 && attempt < 3) {
+      await new Promise(r => setTimeout(r, 2500 * attempt + Math.random() * 1500));
+      return fetchFlight(path, attempt + 1);
+    }
+    if (res.status === 401 || res.status === 403) throw new NotLoggedInError(`HTTP ${res.status}`);
+    if (res.redirected && /login|signin|welcome/i.test(res.url)) throw new NotLoggedInError(`Redirecionado para ${res.url}`);
+    if (res.status >= 500) throw new Error(`Rewards instável (HTTP ${res.status}). Tente de novo em alguns minutos.`);
+    if (!res.ok) throw new Error(`HTTP ${res.status} em ${path}`);
+    return extractFlight(await res.text());
+  }
+
+  async function fetchDashboardFlights() {
+    const dashboard = await fetchFlight(PAGES.dashboard);
+    // Sem saldo no cabeçalho = página de boas-vindas (deslogado)
+    if (!/"balance":\d+/.test(dashboard)) throw new NotLoggedInError("Dashboard sem saldo (deslogado)");
+    // Pausa curta entre as páginas, como quem clica na aba "Ganhar"
+    await new Promise(r => setTimeout(r, 600 + Math.random() * 900));
+    let earn = "";
+    try {
+      earn = await fetchFlight(PAGES.earn);
+    } catch (err) {
+      log("Não consegui ler /earn:", err.message);
+    }
+    return { dashboard, earn };
+  }
+
+  function syncDashboard(reason) {
+    if (syncInFlight) return syncInFlight;
+    syncInFlight = (async () => {
+      try {
+        const flights = await fetchDashboardFlights();
+        log("Dashboard lido:", reason);
+        await chrome.runtime.sendMessage({ type: "DASHBOARD_FLIGHT", flights, href: location.href });
+        return { success: true };
+      } catch (err) {
+        log("Falha ao ler dashboard:", err.message);
+        const needsLogin = err instanceof NotLoggedInError;
+        await chrome.runtime.sendMessage({ type: "DASHBOARD_SYNC_ERROR", error: err.message, needsLogin }).catch(() => {});
+        return { success: false, error: err.message, needsLogin };
+      } finally {
+        syncInFlight = null;
+      }
+    })();
+    return syncInFlight;
+  }
+
+  // ======================
+  // Daily Set: abrir a seção e destacar o cartão escolhido na barra (o clique é do usuário)
+  // ======================
+  // ✅ pt-BR: o acordeão é "Definido diariamente". NÃO usar "Conjunto Diário": esse botão é o card
+  // da série e abre um painel lateral (erro registrado no CLAUDE.md).
+  const DAILY_SET_SECTION_LABELS = ["definido diariamente", "daily set"];
+
+  function findDailySetToggle() {
+    // ✅ 2026-11-30: <button aria-expanded aria-label="Definido diariamente"> (sem texto, é a setinha).
+    // Comparação EXATA do aria-label: existe também "Sobre Definido diariamente" (botão de info).
+    const buttons = [...document.querySelectorAll("button[aria-expanded][aria-label]")];
+    for (const label of DAILY_SET_SECTION_LABELS) {
+      const b = buttons.find(x => x.getAttribute("aria-label").trim().toLowerCase() === label);
+      if (b) return b;
+    }
+    return null;
+  }
+
+  function findCardLink(title) {
+    const t = title.trim().toLowerCase();
+    return [...document.querySelectorAll("a[href]")].find(a => (a.textContent || "").trim().toLowerCase().startsWith(t)) || null;
+  }
+
+  async function focusDailySetCard(title) {
+    for (let tries = 0; tries < 20; tries++) {        // espera a página montar (até ~10 s)
+      const toggle = findDailySetToggle();
+      if (toggle) {
+        if (toggle.getAttribute("aria-expanded") === "false") toggle.click();
+        await sleepMs(700);
+        const card = findCardLink(title);
+        if (card) {
+          card.scrollIntoView({ behavior: "smooth", block: "center" });
+          card.classList.add("rewards-max-br-highlight");
+          setTimeout(() => card.classList.remove("rewards-max-br-highlight"), 15000);
+          return true;
+        }
+      }
+      await sleepMs(500);
+    }
+    log("Não achei o cartão do Daily Set:", title);
+    return false;
+  }
+
+  async function checkDailySetFocus() {
+    let focus;
+    try {
+      focus = (await chrome.storage.session.get("dailySetFocus")).dailySetFocus;
+    } catch { return; }
+    if (!focus || Date.now() - focus.at > 2 * 60 * 1000) return;
+    await chrome.storage.session.remove("dailySetFocus");
+    await focusDailySetCard(focus.title);
+  }
+
+  const sleepMs = ms => new Promise(r => setTimeout(r, ms));
+
+  if (isRewardsDashboard) {
+    checkDailySetFocus();
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "session" && changes.dailySetFocus?.newValue) checkDailySetFocus();
+    });
+
+    // Depois que o usuário clica num cartão do Daily Set, sincroniza algumas vezes:
+    // quiz só conta quando termina de responder (pode levar minutos) — 20/90 s não bastava.
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest?.("a[href*='bing.com/search']");
+      if (!a || !/DailySet|dset|ML2X/i.test(a.href)) return;
+      for (const s of [20, 90, 180, 360]) {
+        setTimeout(() => syncDashboard(`${s}s depois do clique no Daily Set`), s * 1000);
+      }
+    }, true);
+
+    // Voltou para a aba do Rewards (ex.: depois de responder o quiz no Bing) → sincroniza
+    let lastVisibleSync = 0;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastVisibleSync < 30000) return;
+      lastVisibleSync = Date.now();
+      setTimeout(() => syncDashboard("voltou para a aba do Rewards"), 1500 + Math.random() * 1500);
+    });
+  }
+
+  if (isRewardsDashboard) {
+    // Pequena espera aleatória: deixa a página terminar de carregar como um usuário normal.
+    const wait = 1500 + Math.random() * 2500;
+    setTimeout(() => syncDashboard("carregamento da página"), wait);
+  }
+
+  // ======================
+  // Buscas automáticas (só age na aba que o service worker abriu para isso)
+  // ======================
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const rnd = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+  // ⚠️ Seletores do Bing — conferir e registrar no CLAUDE.md seção 5
+  const SEARCH_BOX_SELECTORS = ["#sb_form_q", "textarea[name='q']", "input[name='q']"];
+  const findSearchBox = () => SEARCH_BOX_SELECTORS.map(s => document.querySelector(s)).find(Boolean) || null;
+
+  /** "Lê" a página: rola para baixo e para cima algumas vezes durante o tempo de espera */
+  async function humanBrowse(totalMs) {
+    const end = Date.now() + totalMs;
+    while (Date.now() < end) {
+      const chunk = Math.min(rnd(1500, 4000), end - Date.now());
+      await sleep(chunk);
+      if (isBingSearch && Math.random() < 0.6) {
+        window.scrollBy({ top: rnd(-150, 450), behavior: "smooth" });
+      }
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    await sleep(rnd(400, 900));
+  }
+
+  /** Digita letra por letra, como uma pessoa, e envia a busca */
+  async function typeAndSearch(term) {
+    const fallbackUrl = `https://www.bing.com/search?q=${encodeURIComponent(term)}&form=QBLH`;
+    const box = findSearchBox();
+    if (!box) {
+      log("Caixa de busca não encontrada — usando URL direta");
+      location.href = fallbackUrl;
+      return;
+    }
+
+    box.focus();
+    box.click();
+    await sleep(rnd(300, 700));
+
+    // Apaga o texto anterior
+    box.value = "";
+    box.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }));
+    await sleep(rnd(200, 500));
+
+    for (const ch of term) {
+      box.value += ch;
+      box.dispatchEvent(new InputEvent("input", { bubbles: true, data: ch, inputType: "insertText" }));
+      // Ritmo de digitação irregular, com pausas ocasionais "pensando"
+      await sleep(Math.random() < 0.08 ? rnd(350, 800) : rnd(60, 200));
+    }
+    await sleep(rnd(500, 1300));
+
+    const form = box.form || document.querySelector("#sb_form");
+    // Se em 10 s a página não mudou, navega pela URL (não deixa a sessão travada)
+    setTimeout(() => { location.href = fallbackUrl; }, 10000);
+    if (form?.requestSubmit) form.requestSubmit();
+    else if (form) form.submit();
+    else location.href = fallbackUrl;
+  }
+
+  async function searchTick() {
+    let res;
+    try {
+      res = await chrome.runtime.sendMessage({ type: "SEARCH_TICK" });
+    } catch {
+      return; // extensão recarregada/indisponível
+    }
+    if (res?.action !== "search") return;
+    log(`Próxima busca: "${res.term}" em ${Math.round(res.delayMs / 1000)} s`);
+    await humanBrowse(res.delayMs);
+    await typeAndSearch(res.term);
+  }
+
+  if (isBing) {
+    searchTick();
+  }
+
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message?.type === "REQUEST_SYNC" && isRewardsDashboard) {
+      syncDashboard("pedido do popup").then(sendResponse);
+      return true;
+    }
+    return false;
+  });
+})();

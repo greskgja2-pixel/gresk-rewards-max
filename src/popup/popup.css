@@ -1,0 +1,498 @@
+/* Gresk Rewards MAX – Popup Styles */
+
+:root {
+  --bg: #0f1115;
+  --card: #1a1d24;
+  --border: #2a2f3a;
+  --text: #e8eaed;
+  --text-muted: #9aa0a6;
+  --primary: #00a4ef;       /* azul Microsoft */
+  --primary-hover: #0086c3;
+  --success: #34a853;
+  --warning: #fbbc04;
+  --danger: #ea4335;
+  --radius: 10px;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  width: 360px;
+  min-height: 480px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.container {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Header */
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.logo-icon {
+  width: 28px;
+  height: 28px;
+  filter: drop-shadow(0 0 6px rgba(255, 60, 172, 0.6));
+}
+
+/* Marca: "REWARDS MAX" e "GRESK" (metade do tamanho) embaixo do MAX */
+.brand {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-weight: 900;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.brand .w,
+.brand .max {
+  font-size: 18px;
+  letter-spacing: 0.5px;
+  background: linear-gradient(90deg, #ff3cac, #ffd60a, #39ff14, #00e5ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.brand .max {
+  background: linear-gradient(90deg, #39ff14, #00e5ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.brand .maxcol {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.brand .gresk {
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  color: #ffd60a;
+  margin-top: 2px;
+  text-shadow: 0 0 6px rgba(255, 214, 10, 0.6);
+}
+
+.level-badge {
+  background: var(--primary);
+  color: #fff;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Pontos */
+.points-section {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.points-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 8px;
+  text-align: center;
+}
+
+.points-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.points-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+/* Progresso */
+.level-progress {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+}
+
+.progress-info {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.progress-bar {
+  height: 8px;
+  background: var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary), #00d4ff);
+  width: 0%;
+  transition: width 0.4s ease;
+}
+
+/* Streak */
+.streak-box {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.streak-box strong {
+  color: var(--warning);
+  font-size: 16px;
+}
+
+/* Tarefas */
+.tasks-section h3 {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.task-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.task-item {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+
+.task-item:hover {
+  border-color: var(--primary);
+}
+
+.task-item.done {
+  opacity: 0.6;
+}
+
+.task-item.done .task-check {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+}
+
+.task-check {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.task-name {
+  flex: 1;
+  font-size: 13px;
+}
+
+.task-points {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Botões */
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.btn {
+  border: none;
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: #fff;
+  width: 100%;
+}
+
+.btn-primary:hover {
+  background: var(--primary-hover);
+}
+
+.btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn-secondary {
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.btn-secondary:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* Troféus */
+.trophies-section h3 {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.trophies-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.trophy {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Footer */
+.footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.footer a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.footer a:hover {
+  text-decoration: underline;
+}
+
+/* Sincronização */
+.sync-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  gap: 8px;
+}
+
+.sync-box.error {
+  color: var(--danger);
+}
+
+.btn-link {
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-link:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.progress-info-gap {
+  margin-top: 12px;
+}
+
+.search-status {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+  min-height: 0;
+}
+
+.search-status:empty {
+  display: none;
+}
+
+.btn-stop {
+  background: var(--danger);
+}
+
+.btn-stop:hover {
+  background: #c5221f;
+}
+
+.claim-alert {
+  background: rgba(251, 188, 4, 0.12);
+  border: 1px solid var(--warning);
+  color: var(--warning);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.claim-alert[hidden] {
+  display: none;
+}
+
+/* Placar das tarefas (mesmo da barra) */
+.tasks-section h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.task-score {
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 13px;
+  color: #39ff14;
+  background: #000;
+  border: 2px solid #39ff14;
+  border-radius: 6px;
+  padding: 1px 8px;
+  text-shadow: 0 0 6px #39ff14;
+  letter-spacing: 0;
+}
+
+.task-item.streak .task-check {
+  border-color: #ff8a00;
+}
+
+.task-hint {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* Apoie o criador */
+.support h3 {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.support-row {
+  display: flex;
+  gap: 8px;
+}
+
+.support-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 8px;
+  border-radius: 8px;
+  border: none;
+  font-weight: 700;
+  font-size: 13px;
+  color: #fff;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.support-btn.yt { background: #ff0033; }
+.support-btn.ig { background: linear-gradient(45deg, #f58529, #dd2a7b, #8134af); }
+.support-btn.donate { background: linear-gradient(135deg, #ffd60a, #ff8a00); color: #1a1200; }
+.support-btn:hover { filter: brightness(1.1); }
+
+/* Nova versão disponível */
+.update-alert {
+  border: none;
+  border-radius: var(--radius);
+  padding: 11px 12px;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: left;
+  color: #fff;
+  cursor: pointer;
+  background: linear-gradient(135deg, #ff3cac, #7b5cff);
+  box-shadow: 0 0 14px rgba(255, 60, 172, 0.5);
+  animation: update-pulse 1.6s ease-in-out infinite;
+}
+
+.update-alert[hidden] {
+  display: none;
+}
+
+@keyframes update-pulse {
+  50% { box-shadow: 0 0 22px rgba(0, 229, 255, 0.7); }
+}

@@ -1,0 +1,351 @@
+# CLAUDE.md — Memória viva do Gresk Rewards MAX (antigo Rewards Max BR)
+
+> Este arquivo é a memória do projeto. Ler **antes** de qualquer mudança e atualizar **imediatamente**
+> quando algo for descoberto, quebrar ou funcionar. Tudo em português.
+> Legenda de confiança: ✅ verificado na prática · ⚠️ suposição / não verificado · ❌ não funciona
+
+---
+
+## 1. Visão geral
+
+Extensão Chrome/Edge (Manifest V3) para maximizar pontos do Microsoft Rewards no **Brasil**
+com mínimo esforço, priorizando comportamento humano. Objetivo do usuário: gift cards Xbox (GTA VI).
+Usuário tem Xbox Series X + Game Pass compartilhada.
+
+- Docs de referência: `README.md`, `docs/ESPECIFICACAO.md`, `docs/FLUXO-DIARIO.md`
+- Carregar: `chrome://extensions` → Modo desenvolvedor → Carregar sem compactação → pasta do projeto
+- Sem build: JS puro, ES modules no service worker/popup/options.
+
+### Marca (pedido do usuário 2026-12-01)
+- Nome: **Gresk Rewards MAX** (manifest, títulos, notificações, logs `[Gresk Rewards MAX]`).
+- Logo: "REWARDS MAX" em degradê e **"GRESK" com metade do tamanho, centralizado embaixo do "MAX"**
+  (`.brand > .w + .maxcol > (.max + .gresk)`; barra 16px/8px, popup 18px/9px). Ícone = controle.
+- Links do criador em `src/utils/constants.js → CREATOR_LINKS` (youtube, instagram, paypal, mercadoPago, pix).
+  **Botão só aparece se o link estiver preenchido.** Popup tem seção "Apoie o Gresk"; ❤️ Doar abre
+  `src/donate/donate.html` (Pix com copiar chave, Mercado Pago, PayPal). Nenhum dado de pagamento passa pela extensão.
+- ✅ 2026-12-01: preenchidos YouTube (@otacilioNetogja), Instagram (greskgja) e Pix (chave aleatória). PayPal e Mercado Pago vazios (botões ocultos).
+
+## 2. Regras de trabalho (obrigatórias)
+
+1. Atualizar este arquivo a cada descoberta (seletor, limite, padrão da Microsoft, erro).
+2. Registrar todo erro na seção 8 e **nunca repetir** a abordagem.
+3. Funcionalidade reutilizável → virar skill em `skills/` e documentar na seção 9.
+4. Interface 100% pt-BR. Modo seguro é o padrão.
+5. Nunca enviar dados para servidores externos. Nada de telemetria.
+6. Seletores do DOM ficam isolados em um único arquivo (`src/utils/selectors.js`, a criar) — nunca espalhados.
+
+## 3. Arquitetura
+
+| Arquivo | Papel | Estado |
+|---|---|---|
+| `manifest.json` | MV3, SW como module; perms: storage, alarms, notifications, tabs | ok |
+| `src/background/service-worker.js` | alarms, mensagens (mapa `handlers`), sincronização | ok (buscas ainda placeholder) |
+| `src/content/content.js` | IIFE autocontida; no Rewards baixa /dashboard e /earn, extrai o flight e envia ao SW (`DASHBOARD_FLIGHT`); no Bing faz as buscas | ok |
+| `src/utils/dashboard-parser.js` | parse puro do flight data Next.js (`extractFlight`, `findModels`, `parseRewards`) | ✅ validado em dados reais |
+| `src/popup/*` | dashboard com dados sincronizados + botão Sincronizar; **tarefas e placar iguais aos da barra** | ok |
+| `src/options/*` | configurações | básico (etapa 6) |
+| `src/overlay/overlay.js` | barra gamer em todas as páginas (Shadow DOM fechado), lê `chrome.storage` ao vivo | ok |
+| `src/login/*` | tela "Fazer login" (pt-BR); botão leva ao dashboard na mesma aba | ok |
+| `src/utils/storage.js` | cache local, virada de dia, streak, `applyDashboardSnapshot` | ok |
+| `src/utils/search-engine.js` | gerador de termos realistas (templates pt-BR + listas), evita repetidos de 7 dias | ok |
+| `src/utils/helpers.js` | datas LOCAIS, `rewardsDateKey()` (MM/DD/YYYY) | ok |
+
+### Fluxo de sincronização
+1. Popup → `SYNC_NOW` → SW.
+2. SW pede `REQUEST_SYNC` a uma aba do dashboard já aberta; se não houver, abre `rewards.bing.com`
+   em segundo plano (id salvo em `chrome.storage.session.syncTabId`).
+3. Content script baixa `/dashboard` e `/earn` (mesma origem, cookies do usuário), extrai o flight data e envia
+   `DASHBOARD_FLIGHT` (ou `DASHBOARD_SYNC_ERROR`). Também sincroniza sozinho 1,5–4 s após abrir o dashboard.
+4. SW parseia, grava em `rewardsData`, grava `debugDashboard` (só nomes de chaves + avisos),
+   fecha a aba de sync e manda `DATA_UPDATED` para o popup.
+5. Timeout 45 s → assume deslogado (a aba foi para `login.live.com`, onde não rodamos) e transforma
+   a aba de sync na tela `src/login/login.html`.
+
+### Fluxo de login (pedido do usuário: "a extensão abre a tela de ir fazer login")
+- Deslogado é detectado no content por: path `/welcome|signin|login` ⚠️, HTTP 401/403, ou HTML no lugar de JSON.
+  Content manda `DASHBOARD_SYNC_ERROR { needsLogin: true }` → `rewardsData.needsLogin = true`.
+- Se a aba era a de sync em segundo plano → vira a tela de login (ativa). Se era aba aberta pelo
+  usuário → não mexemos nela (ele já está vendo a página da Microsoft).
+- Popup com `needsLogin` troca "Sincronizar" por "🔐 Fazer login" (`OPEN_LOGIN`).
+- Botão da tela de login → `LOGIN_STARTED` (session `loginPending`) e navega para rewards.bing.com.
+  Ao sincronizar com sucesso depois disso → notificação "Login feito! ✅".
+- Na instalação, a extensão já tenta sincronizar sozinha (e abre o login se precisar).
+- Nunca digitamos/vemos a senha: o login é 100% na página da Microsoft.
+
+Mensagens: `GET_DATA`, `GET_SETTINGS`, `SYNC_NOW`, `OPEN_LOGIN`, `LOGIN_STARTED`, `DASHBOARD_FLIGHT`, `DASHBOARD_SYNC_ERROR`, `STOP_SEARCHES`, `SEARCH_TICK`,
+`START_SEARCHES` (placeholder), `TASK_COMPLETED`, `OPEN_DASHBOARD` · popup escuta `DATA_UPDATED` ·
+content escuta `REQUEST_SYNC`.
+
+### Fluxo de buscas automáticas (etapa 2)
+- Popup "Fazer tudo possível agora" → `START_SEARCHES`. Checa: sessão já rodando? `needsLogin`? `autoSearch` ligado?
+- Quantidade = `ceil((max - current) / 3)` do último sync; nunca sincronizado → `searchesPerDay` do nível.
+- SW abre aba do Bing (ativa) e salva `searchSession` em `chrome.storage.session`
+  `{ tabId, terms, index, total, status: running|done|stopped }`.
+- **A aba puxa o trabalho**: a cada carregamento de página do Bing o content manda `SEARCH_TICK`; o SW
+  responde `{ action: "search", term, delayMs }` só se for a aba da sessão. Motivo: o SW do MV3 morre
+  após ~30 s ocioso, então um loop com `setTimeout` no SW não é confiável para delays de 8–25 s.
+- Content "lê" a página (rolagens aleatórias) durante o delay, volta ao topo, digita letra por letra
+  (60–200 ms, pausas ocasionais de 350–800 ms) e chama `form.requestSubmit()`. Se em 10 s não navegou,
+  usa a URL `/search?q=...&form=QBLH`.
+- Fim: notificação, fecha a aba em 4 s e sincroniza o dashboard em 6 s para conferir os pontos.
+- Usuário fecha a aba ou clica "⏹ Parar" → `status: stopped`. Termos usados ficam em `recentSearchTerms` (7 dias).
+
+### Barra nas páginas (overlay) — pedido do usuário 2026-11-30
+- 2º content script com `matches: http(s)://*/*` e **`exclude_matches` de domínios Microsoft**
+  (bing, microsoft, live, microsoftonline, xbox, msn): não injetamos DOM onde a Microsoft monitora.
+- Shadow DOM `closed` num `div#rmbr-root`; só na janela principal (não em iframes); some em tela cheia.
+- Lê `rewardsData`, `settings`, `overlayCollapsed`, `overlayHiddenDate` do storage.local e
+  `searchSession` do storage.session (SW libera com `setAccessLevel TRUSTED_AND_UNTRUSTED_CONTEXTS`).
+  Re-renderiza em `storage.onChanged` → muda de posição na hora em que salva as opções.
+- Posições: `settings.overlayPosition` = bottom | top (horizontal) | left | right (vertical, 178 px).
+- Botão **🔄 Sincronizar** (pedido do usuário: o ↻ pequeno passava despercebido): pílula ciano→verde no fim da
+  barra e também no painel do Daily Set ("Já fiz? Sincronizar"). Estados: idle → "Sincronizando…" (ícone gira)
+  → "✔ Atualizado!" (3 s). Termina quando `rewardsData.lastSync` muda (ok) ou `syncError` muda (falha); 60 s de limite.
+- **Barra de progresso do dia** (estilo XP, após o placar): % de pontos de hoje = pesquisas (`searchProgress`)
+  + Daily Set (`dailySet.pointsEarned`/`pointsMax`) + Xbox Daily Play (estimado 10 pts, marcado à mão) sobre o
+  máximo desses três. Ex.: 25/55 pts = 45%. Em 100% vira dourado "100% 🏆". Tooltip mostra o detalhe por fonte.
+- **⚙️ Configurações**: botão nos controles → `OPEN_OPTIONS` → SW chama `chrome.runtime.openOptionsPage()`
+  (content script não pode chamar essa API).
+- **Bolinha arrastável** (minimizada): pointer events; < 5 px = clique (abre a barra), mais que isso = arrasto.
+  Posição salva em `storage.local.overlayBubblePos {x,y}` (vale para todas as abas, limitada à tela no resize).
+  O `click` que chega depois de um arrasto é ignorado. **Duplo clique** volta ao canto padrão.
+  `setPointerCapture` em `try` (eventos sintéticos de teste não têm pointer ativo).
+- Botões: **–** minimizar (vira bolinha com joystick + contador de pendências) ·
+  ✕ esconder até amanhã. Os controles são `position: sticky` para nunca saírem da tela.
+- Chip Daily Set abre **painel** com os 3 cartões (✔/Fazer ▶). "Fazer" → `OPEN_DAILYSET {index,title}` →
+  SW grava `dailySetFocus` em storage.session (não usa #hash para não deixar rastro na página) e foca/abre
+  a aba do Rewards → content abre o acordeão e destaca o cartão por 15 s.
+- Popup: clicar na linha "Daily Set" faz o mesmo com o próximo cartão pendente.
+- Teste visual de Shadow DOM fechado: no HTML de teste, sobrescrever `attachShadow` para `mode:"open"` e clicar via `shadowRoot`.
+- Chips: placar HOJE (pesquisas, Daily Set, Xbox), Pesquisas (clique = começar), Daily Set (clique = dashboard),
+  Série Bing, Xbox Daily Play (clique = marcar/desmarcar manual via `TOGGLE_TASK`), Reivindicar, Saldo, Nível.
+- ✅ 2026-11-30: confirmado funcionando no Chrome do usuário (example.com, posição esquerda, dados reais).
+- **Onde a barra NÃO aparece (limite do navegador ou escolha nossa)**: páginas `chrome://`/`edge://`,
+  Nova Guia (no Edge é `ntp.msn.com` → excluído), Chrome Web Store, PDFs, sites Microsoft excluídos,
+  e abas abertas antes de recarregar a extensão (precisam de F5). Explicar isso ao usuário quando
+  disser "a barra não aparece".
+- Cores: fundo roxo-escuro, borda arco-íris (#ff3cac #ffd60a #39ff14 #00e5ff #7b5cff), placar estilo fliperama.
+
+### Atualizações pela nuvem (pedido do usuário 2026-12-01)
+- Repositório: **github.com/greskgja2-pixel/gresk-rewards-max** (branch `main`). Config em `constants.js → UPDATE`.
+- `update.json` na raiz: `{ version, releasedAt, notes[], download }`. **Para lançar versão: subir `version`
+  no manifest.json E no update.json (iguais) e dar push.** Extensões sem compactação não se atualizam sozinhas.
+- `src/utils/updater.js` (só SW): GET em `raw.githubusercontent.com/.../update.json?t=` (sem credenciais, nenhum
+  dado do usuário) ao instalar/recarregar e alarm `checkUpdate` a cada 6 h. Versão maior → `updateInfo.available`,
+  selo **NEW** rosa no ícone, notificação 1x por versão (clique abre a página), aviso 🚀 no popup e chip na barra.
+- `src/update/update.html`: novidades + passos + "Baixar" + "Já atualizei – recarregar extensão" (`chrome.runtime.reload()`
+  relê os arquivos do disco) + "Verificar de novo" (`CHECK_UPDATE`).
+- `ATUALIZAR.bat` → `atualizar.ps1` (UTF-8 com BOM, PowerShell 5.1): baixa o zip da main, valida manifest e
+  copia por cima da própria pasta. **Recusa rodar se a pasta tiver `.git`** (pasta de desenvolvimento) ou se o
+  manifest não for do Gresk Rewards MAX.
+- raw.githubusercontent tem CORS `*` → não precisa de host_permission.
+
+### Ícone
+- Controle (gamepad) em degradê rosa→roxo→ciano com botões coloridos. SVG está em `overlay.js` (`joystickSvg`).
+- PNGs 16/32/48/128 gerados com **Edge headless**: `msedge --headless=new --default-background-color=00000000
+  --window-size=N,N --screenshot=...` de um HTML com o SVG (`viewBox="1 12 62 46"`).
+
+### Como depurar
+- **Teste visual sem instalar**: HTML no scratchpad com `window.chrome` mockado + `<script src="file:///.../overlay.js">`,
+  capturado com `msedge --headless=new --allow-file-access-from-files --screenshot`. (O navegador interno
+  do app NÃO executa páginas `file://` fora do projeto — só mostra snapshot estático.)
+- **Claude in Chrome** (navegador real do usuário, logado): abrir rewards.bing.com numa aba nova e rodar
+  JS para inspecionar o flight data. Não dá para clicar no popup/recarregar a extensão por ele — isso
+  o usuário faz. O filtro da ferramenta bloqueia saídas com URLs com query string: remover URLs do retorno.
+- Console do SW: `chrome://extensions` → Rewards Max BR → "service worker".
+- Ver formato real recebido: `chrome.storage.local.get("debugDashboard").then(console.log)` no console do SW.
+- Testar parser/storage sem navegador: script node com `globalThis.chrome` mockado (ver sessão 2026-11-30).
+
+## 4. Regras do Microsoft Rewards — Brasil (2026) ✅ confirmado no dashboard em 2026-11-30
+
+| Nível (número no JSON) | Requisito | Pts pesquisa/dia | Bônus mensal de nível | Bônus DSE | Bing Star |
+|---|---|---|---|---|---|
+| Membro (1) | — | 15 | 60 | 30 | 300 |
+| Prata (2) | 500 pts no mês | 30 | 180 | 90 | 900 |
+| Ouro (3) | 750 pts no mês + 2 atividades | 60 | 420 | 210 | 2100 |
+
+- `pointsPerSearch: 3` ✅. Contador de pesquisas é `pointsCounters.pc` (PC); não havia `mobile` na conta testada.
+- **Xbox / Game Pass "Daily Play"** (fontes de jan/2025: Xbox Wire, Engadget): jogar **qualquer jogo do catálogo
+  Game Pass por 15 min** conta **no console E no PC** (app Xbox no Windows). ~10 pts/dia (guia de 2026 fala em 10–20
+  conforme o plano). Só para **18+**. Há também o **PC Weekly Bonus: 150 pts** jogando 15 min em 5+ dias da semana
+  no PC. Relatos de que às vezes não credita. ⚠️ Valores de 2026 não confirmados no dashboard BR.
+- Atividades de level-up (precisa de 2 para Ouro): Daily Set 7 dias seguidos · pesquisar no Bing 7 dias
+  seguidos · check-in no app Bing 7 dias · Bing como buscador padrão 14 dias (DSE) · ter Game Pass Ultimate.
+- Séries diárias (streaks) por parceiro: `bing` (1 pesquisa/dia; pontos [3,3,3,3,3,3,100]),
+  `dailyset` (3 atividades; [30×6, 100]), `edge` (30 min/dia), `bingapp` (check-in).
+- Reset diário: `expiresAt` = **04:00 UTC** (01:00 de Brasília). ✅ Corrigido: guardamos `rewardsDayEndsAt`
+  (do `expiresAt` do model `dailyset`) e só zeramos o dia depois desse horário. A chave de data dos itens do
+  Daily Set é a data UTC de (expiresAt − 24 h) — às 00:02 do dia 01/12 os itens ainda são de "11/30/2026".
+- **Pontos para reivindicar** (`pointsclaim`): bônus mensais ficam pendentes e **expiram** (ex.: 117 pts até 06/12).
+  O usuário precisa clicar em reivindicar no dashboard → popup mostra alerta.
+
+## 5. Onde estão os dados (dashboard novo, Next.js) ✅ 2026-11-30
+
+O dashboard virou app Next.js. Os dados vêm no HTML como flight data do RSC:
+`<script>self.__next_f.push([1,"<string JSON>"])</script>` → concatenar as strings → procurar
+`"type":"<nome>","model":{...}` e ler o objeto contando chaves (`findModels` em `dashboard-parser.js`).
+
+| Dado | Página | Onde | Status |
+|---|---|---|---|
+| Saldo + nível | /dashboard | `{"balance":8010,"level":1}` | ✅ |
+| Nível, progresso mensal | /dashboard | model `membership` → `level`, `pointsProgress`, `pointsRequirement`, `pointsPerSearch`, `levelRequirements` | ✅ |
+| Pesquisas de hoje | **/earn** | model `pointbreakdown` → `pointsCounters.pc.{progress,max}`, `totalPoints` | ✅ |
+| Daily Set | /dashboard e /earn | model `dailyset` → `dailySetItems[]{date "MM/DD/YYYY", isCompleted, points, title, destination}` + `streak` | ✅ |
+| Séries | ambas | models `streak` (×3: bing, edge, bingapp) → `streak.{partner, completedDays, isCurrentDayCompleted}` | ✅ |
+| Pontos a reivindicar | /dashboard | model `pointsclaim` → `pointClaim.{points, entries[].expiryDate}` | ✅ |
+| Atividades de nível | /earn | models `levelup` (×5) → `levelUpActivity.{activity, days, daysMax, isCompleted}` | ✅ |
+| Outros models vistos | | `coupons`, `dailystreak`, `dsebonus`, `levelbonus`, `starbonus`, `streakbonus`, `feedback` | não usados |
+| Caixa de busca do Bing | bing.com | `#sb_form_q` (**TEXTAREA**, `name="q"`), form `#sb_form` → `/search` | ✅ |
+| Envio da busca | bing.com | `form.requestSubmit()` → URL `form=QBLH&pq=...&cvid=...` (igual busca manual) | ✅ |
+| ~~`/api/getuserinfo?type=1`~~ | | **morto**: responde redirect (`opaqueredirect`) → `fetch` dá "Failed to fetch" | ❌ |
+
+Nomes na interface pt-BR do dashboard (para orientar o usuário): Daily Set = seção **"Definido diariamente"**
+(acordeão fechado por padrão!); "Seu progresso", "Sua atividade", "Resgates em destaque", "Conquistas";
+cartões do topo "Pontos disponíveis" e "Pronto para reivindicar" (botão Reivindicar).
+#### Daily Set — testes de crédito (2026-11-30, ~23:45–23:57 BRT; reset do dia é 01:00 BRT)
+- Item: `{date, description, destination, hash, imageUrl, isCompleted, isLocked, isUnlocked, unlockCriteria, offerId, points, title}`.
+- `destination` = `bing.com/search?q=...&form=ML2X9F&OCID=...&PUBL=RewardsDO&CREA=...&rnoreward=1&filters=BTEPOKey:"REWARDSQUIZ_DailySet_UrlOffer" BTDSUOID:"Global_DailySet_20261130_Child1"`.
+  `rnoreward=1` = essa busca NÃO conta como pesquisa normal. Quiz tem `form=dsetqu`.
+- ❌ Abrir o `destination` direto (navegando a aba) → **não marcou** (isCompleted false, saldo igual).
+- `window.open` sem gesto do usuário → bloqueado pelo navegador.
+- Clique REAL no cartão do dashboard → dispara `POST /dashboard` (server action Next.js) + abre o Bing em nova aba;
+  saldo foi de 8127 → 8132 (+5, origem incerta), mas o cartão **seguia isCompleted:false** após ~10 min. ⚠️ Pendente
+  confirmar se credita com atraso ou se precisa de algo mais na página do Bing.
+- Decisão: a extensão NÃO tenta creditar sozinha. Botão "Fazer" da barra abre o dashboard, abre o acordeão
+  e destaca o cartão; **o usuário clica** (caminho oficial). Após o clique, sincroniza em 20 s e 90 s.
+- Acordeão: `button[aria-expanded][aria-label="Definido diariamente"]` (comparação exata).
+  ❌ NÃO clicar no botão com texto "Conjunto Diário…" — é o card da série e abre painel lateral.
+  Existe também `aria-label="Sobre Definido diariamente"` (info) — evitar.
+- Cartões: `a[href][target=_blank]` cujo texto começa com o `title` do item.
+
+Valores `"$undefined"` no JSON = undefined. Datas vêm como `"$D2026-12-01T04:00:00.000Z"`.
+Deslogado: sem `"balance":` no flight do /dashboard → `needsLogin`.
+
+## 6. Anti-detecção — o que sabemos
+
+- ⚠️ Os termos da Microsoft proíbem buscas automatizadas; contas detectadas podem ser suspensas
+  e perder os pontos. Nenhuma técnica garante segurança — reduzir risco, não eliminá-lo.
+- Princípios adotados: poucas buscas por sessão (o limite BR é baixo: 5–20/dia), intervalos longos e
+  irregulares, termos variados e reais, espalhar ao longo do dia, sem VPN, uma conta por navegador.
+- Não expor recursos da extensão para páginas (`web_accessible_resources` com `<all_urls>` permite
+  que sites detectem a extensão) → remover.
+- Navegar via `chrome.tabs.update(url)` com URL de busca normal (`/search?q=...&form=QBLH`) ⚠️ —
+  avaliar contra digitar no campo de busca via content script.
+
+| Estratégia | Resultado | Data |
+|---|---|---|
+| Digitar no `#sb_form_q` + `requestSubmit()` | gera URL idêntica à busca manual (`form=QBLH`, `pq`, `cvid`) | 2026-11-30 |
+| Pontuação das buscas automáticas | ✅ contou: `pc.progress 15/15` após a sessão automática | 2026-11-30 |
+
+Ideias futuras: termos do Google Trends BR (precisa de host permission extra); clicar num resultado
+de vez em quando (spec 2.1) — adiado: abre sites de terceiros; espalhar buscas ao longo do dia.
+
+## 7. O que funcionou ✅
+
+- Parser + storage testados com node e `chrome.storage` mockado (JSON de exemplo, não real): virada
+  de dia, streak (mantém se ativo ontem, zera se inativo, +1 só com atividade real) — 2026-11-30.
+- `node --check` em todos os arquivos JS — 2026-11-30.
+
+## 8. Erros / armadilhas (NUNCA repetir)
+
+Encontrados no esqueleto inicial (2026-11-30) — todos **corrigidos** na etapa 1:
+
+1. `default_locale` sem pasta `_locales/` → extensão não carrega. Removido. Se um dia usar i18n, criar `_locales/pt_BR/messages.json` antes.
+2. Content script com `import` → SyntaxError (content scripts do manifest não são módulos). Agora é IIFE autocontida; lógica compartilhada fica no SW.
+3. `search-engine.js` chamava `rand()` inexistente.
+4. `toISOString()` para "hoje" → UTC; no Brasil o dia vira às 21h. Usar sempre `localDateString()`.
+5. Streak contava +1 só por abrir o navegador. Agora: `withActivityToday()` só com atividade real.
+6. Restantes de busca calculados a partir de booleano → agora vem do contador do dashboard.
+7. `web_accessible_resources` com `<all_urls>` permitia sites detectarem a extensão → removido.
+8. README citava `rewards-api.js`/`public/` inexistentes (o papel ficou com `dashboard-parser.js`).
+9. Pontos estimados localmente → fonte da verdade é o dashboard.
+10. Barra de nível usava `totalPoints % 500` (sem sentido: saldo ≠ pontos do mês). Agora só mostra se o
+    dashboard informar `levelInfo.progress/progressMax`.
+
+11. (UX) Botão "Fazer tudo possível agora" ficou só abrindo o Bing na etapa 1 e o usuário ligou a
+    busca automática esperando que funcionasse. Placeholder visível para o usuário → avisar claramente
+    na interface ("ainda não implementado") ou não expor o controle.
+
+12. Confiar em endpoint de projetos open-source (`/api/getuserinfo`) sem testar → morto no dashboard novo.
+    A extensão mostrava "tarefa pendente" mesmo com as 15/15 pesquisas contadas. **Sempre validar a
+    fonte de dados na conta real** (via Claude in Chrome) antes de construir em cima dela.
+
+13. SVG com `<linearGradient id>` repetido: se a 1ª cópia estiver em `display:none`, a 2ª fica sem cor.
+    Cada cópia precisa de id próprio.
+14. Barra horizontal com rolagem: controles (minimizar!) sumiam para fora em telas estreitas → `sticky`.
+15. Dashboard respondeu **HTTP 503** de vez em quando → content tenta de novo 2x (2,5 s, 5 s) e o popup
+    mostra o erro junto com "dados de há X min" em vez de parecer que nada funciona.
+16. "Progresso para Prata" com 116/750: o progresso mensal mira `membership.targetLevel` (aqui Ouro=3),
+    não necessariamente o próximo nível → usar `levelTarget`.
+
+17. Primeira tentativa de achar o acordeão por texto pegou "Conjunto Diário" (card da série) e abriu um painel
+    lateral no dashboard do usuário. Sempre preferir `aria-label` exato + `aria-expanded` e testar no DOM real.
+
+18. Daily Set feito no Rewards, mas a barra não mostrava: (a) sync só 20/90 s após o clique — quiz conta só
+    ao terminar → agora 20/90/180/360 s + sync ao voltar para a aba do Rewards (`visibilitychange`, 30 s de
+    intervalo mínimo); (b) reset à meia-noite local quando o dia do Rewards vira à 01:00 → `rewardsDayEndsAt`.
+    **Antes de mexer, conferir no Rewards real se o problema é da Microsoft ou nosso.**
+
+19. Popup listava Visual Search, Image Creator e Punch Cards (herdados do esqueleto) que a extensão não detecta
+    → ficavam sempre desmarcados e confundiam o usuário ("são missões diferentes da barra?"). Removidos.
+    **Regra: só mostrar como tarefa o que conseguimos ler do Rewards ou o usuário marca manualmente.**
+    Barra e popup devem usar as mesmas tarefas e o mesmo placar (pesquisas + Daily Set + Xbox).
+
+20. Bash do Windows quebrou um heredoc grande com emoji/aspas ("unexpected EOF"). Para patches grandes,
+    escrever o script Python num arquivo no scratchpad (Write) e rodar com `PYTHONUTF8=1 python arquivo.py`.
+
+Regras derivadas:
+- Mudou o manifest? Conferir que todo arquivo/pasta citado existe.
+- Content script novo? Sem `import` estático.
+- `mapLevel("Level2")` → prata é **chute**: no sistema antigo global Level2 era o topo. Confirmar com o JSON real.
+
+## 9. Skills do projeto
+
+| Skill | Caminho | Para quê |
+|---|---|---|
+| (nenhuma ainda) | | |
+
+## 10. Decisões tomadas
+
+- 2026-11-30: fonte da verdade dos pontos = dashboard oficial; storage local é cache.
+- 2026-11-30: datas sempre no fuso local do navegador.
+- 2026-11-30: ler dados via JSON da página (mesma origem) em vez de raspar DOM; DOM só como fallback.
+- 2026-11-30: content script só busca e repassa o JSON cru; o parse fica num módulo puro testável.
+- 2026-11-30: `autoSearch` desligado por padrão (opt-in consciente do risco de ban).
+- 2026-11-30: permissões mínimas — removidos `scripting`, `activeTab` e hosts `microsoft.com`/`account.microsoft.com`. Readicionar só quando uma etapa precisar.
+
+## 11. Pendências de verificação
+
+- [x] Fonte de dados → flight data do /dashboard e /earn (seção 5).
+- [x] Níveis = números 1/2/3. Limites 15/30/60 confirmados.
+- [x] Buscas automáticas contam pontos.
+- [ ] `pointsCounters.mobile` aparece quando pesquisa no celular? (soma já prevista no parser)
+- [ ] Deslogado: confirmar que o /dashboard vem sem `"balance":` (heurística atual).
+- [ ] `totalPoints` do pointbreakdown inclui Daily Set? (visto: `dailyOffer: 119` incluiu os 117 reivindicados)
+- [x] Clique real no cartão credita: o usuário fez o quiz "Segredos Parasitários?" pelo fluxo da barra →
+  `isCompleted: true`, +10 pts, série 1/3 (2026-12-01 00:02). O teste anterior (cartão 1) provavelmente não
+  marcou porque é preciso de fato interagir/concluir a atividade na página do Bing.
+
+## 12. Log de sessões
+
+- 2026-11-30 (1): leitura do esqueleto, criação deste arquivo, levantamento de bugs.
+- 2026-11-30 (2): etapa 1 — extensão carregável, sincronização com o dashboard, popup com dados reais,
+  streak/datas corrigidos. Não testado no navegador ainda.
+- 2026-11-30 (3): tela "Fazer login" aberta automaticamente quando deslogado (pedido do usuário).
+- 2026-11-30 (4): etapa 2 — motor de buscas: a extensão digita termos aleatórios no Bing sozinha,
+  com progresso e botão Parar no popup. Seletores do Bing verificados.
+- 2026-11-30 (5): usuário confirmou buscas automáticas feitas, mas tarefa seguia pendente. Investigado no
+  Chrome dele: pesquisas CONTARAM (15/15); `/api/getuserinfo` morreu. Parser reescrito para o flight
+  data do Next.js (/dashboard + /earn), validado nos dados reais. Popup ganhou alerta de pontos a reivindicar.
+- 2026-11-30 (6): barra gamer nas páginas (4 posições, minimizar, esconder até amanhã), ícone de
+  controle, retry no 503, nível-alvo correto. Testado visualmente com Edge headless + dados mockados.
+- 2026-11-30 (7): usuário não entendia o Daily Set ("Definido diariamente" fica fechado). Testes de crédito
+  (ver seção 5). Barra ganhou painel do Daily Set com botão Fazer que abre e destaca o cartão no Rewards.
+- 2026-12-01 (8): usuário fez o quiz e a barra não atualizou. No Rewards estava feito. Corrigidos virada do
+  dia (01:00 BRT) e momentos de sincronização. Botão "🔄 Sincronizar" visível na barra e no painel.
+- 2026-12-01 (9): popup igualado à barra: Pesquisas, Daily Set, Série Bing, Xbox Daily Play (clicável) + placar.
+- 2026-12-01 (10): barra ganhou progresso do dia em %, botão ⚙️ e bolinha minimizada arrastável.
+- 2026-12-01 (11): renomeado para Gresk Rewards MAX (logo empilhado), botões YouTube/Instagram/Doar
+  (ocultos até ter links) e página de doação.
+- 2026-12-01 (12): sistema de atualização pela nuvem (update.json no GitHub, selo NEW, notificação, página
+  de atualização, ATUALIZAR.bat). Versão 1.1.0. Testado com node (mocks) + visual da página.
