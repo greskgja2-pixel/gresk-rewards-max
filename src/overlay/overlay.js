@@ -200,6 +200,16 @@
     .wrap.left .ctrls, .wrap.right .ctrls { flex-wrap: wrap; justify-content: center; }
     .wrap.left .sync-info, .wrap.right .sync-info { width: 100%; text-align: center; }
     .btn.min { background: linear-gradient(135deg,#ff3cac,#7b5cff); font-weight: 900; }
+
+    /* Botões do criador (YouTube, Instagram, Doar) */
+    .soc { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+    .soc svg { width: 17px; height: 17px; display: block; }
+    .soc.yt { background: #ff0033; }
+    .soc.ig { background: radial-gradient(circle at 30% 110%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285aeb 90%); }
+    .soc.donate { background: linear-gradient(135deg,#ffd60a,#ff8a00); font-size: 15px; }
+    .soc:hover { filter: brightness(1.15); transform: translateY(-1px); }
+    .sep { width: 1px; height: 22px; background: rgba(255,255,255,.15); flex-shrink: 0; }
+    .wrap.left .sep, .wrap.right .sep { display: none; }
     .bubble .dot {
       position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px;
       border-radius: 10px; background: #ff4d6d; color: #fff; font: 800 11px/20px "Segoe UI", sans-serif; text-align: center;
@@ -253,6 +263,18 @@
   const $ = id => root.getElementById(id);
 
   let data = null, settings = {}, session = null, collapsed = false, hiddenToday = false, panelOpen = false, update = null;
+  let creator = {}; // { youtube, instagram, donate } – booleans publicados pelo SW
+
+  const YT_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M9.5 7.8v8.4l7-4.2z"/></svg>`;
+  const IG_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="5"/><circle cx="12" cy="12" r="3.6"/><circle cx="17" cy="7" r="1" fill="#fff" stroke="none"/></svg>`;
+
+  function socialButtons() {
+    const b = [];
+    if (creator.youtube) b.push(`<button class="btn soc yt" data-act="yt" title="YouTube do Gresk">${YT_SVG}</button>`);
+    if (creator.instagram) b.push(`<button class="btn soc ig" data-act="ig" title="Instagram do Gresk">${IG_SVG}</button>`);
+    if (creator.donate) b.push(`<button class="btn soc donate" data-act="donate" title="Apoie o Gresk – doação via Pix">❤️</button>`);
+    return b.length ? b.join("") + `<span class="sep"></span>` : "";
+  }
   // Estado do botão Sincronizar: "idle" | "syncing" | "ok"
   let syncState = "idle", syncBaseline = null, syncTimer = null;
 
@@ -379,6 +401,7 @@
     html += `<div class="ctrls">
       <span class="sync-info ${err ? "err" : ""}" title="${esc(data.syncError || "")}">${err ? "⚠️ " : ""}<span class="long">Sincronizado </span>${ago(data.lastSync)}</span>
       ${syncButton()}
+      ${socialButtons()}
       <button class="btn" data-act="options" title="Configurações">⚙️</button>
       <button class="btn min" data-act="collapse" title="Minimizar (vira um botão de controle no canto)">–</button>
     </div>`;
@@ -515,6 +538,9 @@
       case "sync": startSync(); break;
       case "options": send({ type: "OPEN_OPTIONS" }); break;
       case "update": send({ type: "OPEN_UPDATE" }); break;
+      case "yt": send({ type: "OPEN_CREATOR", target: "youtube" }); break;
+      case "ig": send({ type: "OPEN_CREATOR", target: "instagram" }); break;
+      case "donate": send({ type: "OPEN_CREATOR", target: "donate" }); break;
       case "xbox": send({ type: "TOGGLE_TASK", taskKey: "xboxDaily" }); break;
       case "collapse":
         collapsed = true;
@@ -527,7 +553,8 @@
   // ---------- Dados ----------
   async function load() {
     try {
-      const local = await chrome.storage.local.get(["rewardsData", "settings", "overlayCollapsed", "overlayHiddenDate", "overlayBubblePos", "updateInfo"]);
+      const local = await chrome.storage.local.get(["rewardsData", "settings", "overlayCollapsed", "overlayHiddenDate", "overlayBubblePos", "updateInfo", "creatorLinks"]);
+      creator = local.creatorLinks || {};
       update = local.updateInfo || null;
       if (!drag) bubblePos = local.overlayBubblePos || null;
       // Sem dados ainda (nunca sincronizou): mostra a barra mesmo assim, com "?" e o botão Sincronizar

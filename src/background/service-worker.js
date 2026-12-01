@@ -13,7 +13,7 @@ import { sendNotification, log, rewardsDateKey, randomInt, todayString } from ".
 import { generateDailySearches } from "../utils/search-engine.js";
 import { parseRewards } from "../utils/dashboard-parser.js";
 import { checkForUpdate, getUpdateInfo, openUpdatePage, registerUpdateNotificationClick } from "../utils/updater.js";
-import { URLS, LEVEL_LIMITS, LEVELS, UPDATE } from "../utils/constants.js";
+import { URLS, LEVEL_LIMITS, LEVELS, UPDATE, CREATOR_LINKS, hasDonationOption } from "../utils/constants.js";
 
 const SYNC_TAB_KEY = "syncTabId";      // em chrome.storage.session (o SW pode ser descarregado)
 const SYNC_TIMEOUT_MS = 45_000;
@@ -415,6 +415,17 @@ const handlers = {
     return { success: true, update: await checkForUpdate({ notify: false }) };
   },
 
+  async OPEN_CREATOR(message) {
+    // Barra pede para abrir YouTube / Instagram / página de doação
+    const target = message.target;
+    let url = null;
+    if (target === "youtube") url = CREATOR_LINKS.youtube;
+    else if (target === "instagram") url = CREATOR_LINKS.instagram;
+    else if (target === "donate" && hasDonationOption()) url = chrome.runtime.getURL("src/donate/donate.html");
+    if (url) await chrome.tabs.create({ url, active: true });
+    return { success: !!url };
+  },
+
   async OPEN_UPDATE() {
     await openUpdatePage();
     return { success: true };
@@ -447,3 +458,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 // Clique na notificação "nova versão" abre a página de atualização
 registerUpdateNotificationClick();
+
+// Fonte única dos links do criador = constants.js; a barra lê esta cópia do storage
+chrome.storage.local.set({
+  creatorLinks: {
+    youtube: !!CREATOR_LINKS.youtube,
+    instagram: !!CREATOR_LINKS.instagram,
+    donate: hasDonationOption()
+  }
+}).catch(() => {});

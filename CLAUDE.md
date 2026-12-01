@@ -110,6 +110,10 @@ content escuta `REQUEST_SYNC`.
   Posição salva em `storage.local.overlayBubblePos {x,y}` (vale para todas as abas, limitada à tela no resize).
   O `click` que chega depois de um arrasto é ignorado. **Duplo clique** volta ao canto padrão.
   `setPointerCapture` em `try` (eventos sintéticos de teste não têm pointer ativo).
+- **Botões do criador na barra** (antes do ⚙️): ▶ YouTube (vermelho), Instagram (degradê), ❤️ Doar (dourado).
+  Content script não importa constants.js → o SW grava `storage.local.creatorLinks {youtube,instagram,donate}` (booleans)
+  ao iniciar; clique → `OPEN_CREATOR {target}` → SW abre a URL de CREATOR_LINKS (ou a página de doação).
+- Aviso de atualização na barra = chip rosa "🚀 Nova versão – Atualizar p/ X" (desde a 1.1.0, só quando há versão nova).
 - Botões: **–** minimizar (vira bolinha com joystick + contador de pendências). (✕ removido na 1.1.2.) Os controles são `position: sticky` para nunca saírem da tela.
 - Chip Daily Set abre **painel** com os 3 cartões (✔/Fazer ▶). "Fazer" → `OPEN_DAILYSET {index,title}` →
   SW grava `dailySetFocus` em storage.session (não usa #hash para não deixar rastro na página) e foca/abre
@@ -384,3 +388,4 @@ Regras derivadas:
   ✕ agora pode ser desfeito pelo popup e a barra aparece mesmo sem dados. Publicado como **1.1.1**.
 - 2026-12-01 (14): "pisca e some" → escondida-hoje de novo; ✕ removido, sem piscar. Publicado como **1.1.2**.
 - 2026-12-01 (15): rodapé do popup mostra status da versão e verifica no clique. Publicado como **1.1.3**.
+- 2026-12-01 (16): botões YouTube/Instagram/Doar na barra. Publicado como **1.1.4**.
