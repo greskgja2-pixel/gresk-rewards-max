@@ -138,7 +138,14 @@ content escuta `REQUEST_SYNC`.
 - `ATUALIZAR.bat` → `atualizar.ps1` (UTF-8 com BOM, PowerShell 5.1): baixa o zip da main, valida manifest e
   copia por cima da própria pasta. **Recusa rodar se a pasta tiver `.git`** (pasta de desenvolvimento) ou se o
   manifest não for do Gresk Rewards MAX.
-- raw.githubusercontent tem CORS `*` → não precisa de host_permission.
+- raw.githubusercontent tem CORS `*` → não precisa de host_permission. ✅ conferido (`Access-Control-Allow-Origin: *`).
+- ✅ 2026-12-01: publicado (repo **público**, v1.1.0). Testado de verdade: update.json responde 200; zip da main
+  baixa e extrai como `gresk-rewards-max-main/`; `atualizar.ps1` levou uma cópia instalada de 1.0.0 → 1.1.0;
+  na pasta de desenvolvimento recusou (tem `.git`).
+- Git local: identidade só deste repo = "Gresk" + e-mail noreply do GitHub (`241543009+greskgja2-pixel@users.noreply.github.com`),
+  para não expor o e-mail real. Commits terminam com `Co-Authored-By: Claude ...`.
+- **Rotina para lançar versão** (quando o usuário pedir): subir `version` em manifest.json, package.json e
+  update.json (iguais) → escrever `notes` em pt-BR → commit → `git push`. Nunca publicar sem o usuário pedir.
 
 ### Ícone
 - Controle (gamepad) em degradê rosa→roxo→ciano com botões coloridos. SVG está em `overlay.js` (`joystickSvg`).
