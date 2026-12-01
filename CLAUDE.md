@@ -138,6 +138,8 @@ content escuta `REQUEST_SYNC`.
 - `ATUALIZAR.bat` → `atualizar.ps1` (UTF-8 com BOM, PowerShell 5.1): baixa o zip da main, valida manifest e
   copia por cima da própria pasta. **Recusa rodar se a pasta tiver `.git`** (pasta de desenvolvimento) ou se o
   manifest não for do Gresk Rewards MAX.
+- raw.githubusercontent tem **cache de ~1–5 min** mesmo com `?t=` (visto no lançamento da 1.1.2): logo após o push
+  ainda vem a versão anterior. Para conferir na hora, usar `gh api repos/.../contents/update.json`.
 - raw.githubusercontent tem CORS `*` → não precisa de host_permission. ✅ conferido (`Access-Control-Allow-Origin: *`).
 - ✅ 2026-12-01: publicado (repo **público**, v1.1.0). Testado de verdade: update.json responde 200; zip da main
   baixa e extrai como `gresk-rewards-max-main/`; `atualizar.ps1` levou uma cópia instalada de 1.0.0 → 1.1.0;
