@@ -496,3 +496,20 @@ body {
 @keyframes update-pulse {
   50% { box-shadow: 0 0 22px rgba(0, 229, 255, 0.7); }
 }
+
+/* Barra das páginas escondida */
+.bar-hidden-alert {
+  border: 1px dashed var(--primary);
+  border-radius: var(--radius);
+  background: rgba(0, 164, 239, 0.1);
+  color: var(--text);
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bar-hidden-alert[hidden] {
+  display: none;
+}

@@ -120,6 +120,7 @@ content escuta `REQUEST_SYNC`.
 - Chips: placar HOJE (pesquisas, Daily Set, Xbox), Pesquisas (clique = começar), Daily Set (clique = dashboard),
   Série Bing, Xbox Daily Play (clique = marcar/desmarcar manual via `TOGGLE_TASK`), Reivindicar, Saldo, Nível.
 - ✅ 2026-11-30: confirmado funcionando no Chrome do usuário (example.com, posição esquerda, dados reais).
+- Diagnóstico rápido: `document.getElementById("rmbr-root")?.dataset.rmbr` na página (Claude in Chrome).
 - **Onde a barra NÃO aparece (limite do navegador ou escolha nossa)**: páginas `chrome://`/`edge://`,
   Nova Guia (no Edge é `ntp.msn.com` → excluído), Chrome Web Store, PDFs, sites Microsoft excluídos,
   e abas abertas antes de recarregar a extensão (precisam de F5). Explicar isso ao usuário quando
@@ -301,6 +302,14 @@ Encontrados no esqueleto inicial (2026-11-30) — todos **corrigidos** na etapa 
 20. Bash do Windows quebrou um heredoc grande com emoji/aspas ("unexpected EOF"). Para patches grandes,
     escrever o script Python num arquivo no scratchpad (Write) e rodar com `PYTHONUTF8=1 python arquivo.py`.
 
+21. "A barra parou de aparecer" (v1.1.0): no Chrome do usuário o host existia mas com `display:none` — a barra
+    se esconde se ✕ foi clicado (até amanhã), se `showOverlay` está desligado ou se não havia dados. O ✕ **não
+    tinha como desfazer**. Corrigido: popup mostra "👁 Você escondeu a barra hoje – toque para mostrar de novo"
+    (ou "desligada – toque para ligar"); sem dados a barra aparece mesmo assim (com "?" e Sincronizar);
+    o host ganha `data-rmbr = visivel | escondida-hoje | desligada-nas-configuracoes` para diagnóstico
+    (dá para ler pela página: `document.getElementById("rmbr-root").dataset.rmbr`).
+    **Regra: todo "esconder" precisa de um caminho visível para desfazer.**
+
 Regras derivadas:
 - Mudou o manifest? Conferir que todo arquivo/pasta citado existe.
 - Content script novo? Sem `import` estático.
@@ -356,3 +365,5 @@ Regras derivadas:
   (ocultos até ter links) e página de doação.
 - 2026-12-01 (12): sistema de atualização pela nuvem (update.json no GitHub, selo NEW, notificação, página
   de atualização, ATUALIZAR.bat). Versão 1.1.0. Testado com node (mocks) + visual da página.
+- 2026-12-01 (13): publicado no GitHub. Usuário: "barra parou de aparecer" → estava escondida (display:none);
+  ✕ agora pode ser desfeito pelo popup e a barra aparece mesmo sem dados. Publicado como **1.1.1**.

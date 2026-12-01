@@ -319,6 +319,35 @@ chrome.runtime.onMessage.addListener((message) => {
   if (message?.type === "DATA_UPDATED") loadData();
 });
 
+// Barra das páginas escondida pelo ✕ (até amanhã) ou desligada nas configurações → oferece mostrar de novo
+async function renderBarHidden() {
+  const el = document.getElementById("barHiddenAlert");
+  const { overlayHiddenDate, settings = {} } = await chrome.storage.local.get(["overlayHiddenDate", "settings"]);
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  if (settings.showOverlay === false) {
+    el.textContent = "👁 A barra nas páginas está desligada – toque para ligar";
+    el.dataset.reason = "off";
+    el.hidden = false;
+  } else if (overlayHiddenDate === today) {
+    el.textContent = "👁 Você escondeu a barra hoje – toque para mostrar de novo";
+    el.dataset.reason = "today";
+    el.hidden = false;
+  } else {
+    el.hidden = true;
+  }
+}
+
+document.getElementById("barHiddenAlert").addEventListener("click", async (e) => {
+  const { settings = {} } = await chrome.storage.local.get("settings");
+  if (e.currentTarget.dataset.reason === "off") {
+    await chrome.storage.local.set({ settings: { ...settings, showOverlay: true } });
+  }
+  await chrome.storage.local.remove("overlayHiddenDate");
+  await chrome.storage.local.set({ overlayCollapsed: false });
+  renderBarHidden();
+});
+
 // Aviso de nova versão (vem do updater.js via GET_DATA)
 function renderUpdate(update) {
   const el = document.getElementById("updateAlert");
@@ -347,6 +376,7 @@ function renderSupport() {
 
 document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("versionText").textContent = `v${chrome.runtime.getManifest().version}`;
+  renderBarHidden();
   renderSupport();
   loadData();
 });

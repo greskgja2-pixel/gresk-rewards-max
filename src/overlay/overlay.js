@@ -308,10 +308,13 @@
     const pos = ["top", "bottom", "left", "right"].includes(settings.overlayPosition) ? settings.overlayPosition : "bottom";
     wrap.className = `wrap ${pos}${collapsed ? " collapsed" : ""}`;
 
-    if (!data || settings.showOverlay === false || hiddenToday) {
+    // Motivo de estar escondida fica no atributo data-rmbr (facilita diagnosticar pelo DevTools)
+    if (settings.showOverlay === false || hiddenToday) {
+      host.dataset.rmbr = settings.showOverlay === false ? "desligada-nas-configuracoes" : "escondida-hoje";
       host.style.display = "none";
       return;
     }
+    host.dataset.rmbr = "visivel";
     host.style.display = "";
 
     const level = data.level || "membro";
@@ -377,7 +380,7 @@
       ${syncButton()}
       <button class="btn" data-act="options" title="Configurações">⚙️</button>
       <button class="btn min" data-act="collapse" title="Minimizar (vira um botão de controle no canto)">–</button>
-      <button class="btn" data-act="hide" title="Esconder a barra até amanhã">✕</button>
+      <button class="btn" data-act="hide" title="Esconder a barra até amanhã (para mostrar de novo: abra o popup da extensão → Mostrar barra)">✕</button>
     </div>`;
 
     $("bar").innerHTML = html;
@@ -532,7 +535,8 @@
       const local = await chrome.storage.local.get(["rewardsData", "settings", "overlayCollapsed", "overlayHiddenDate", "overlayBubblePos", "updateInfo"]);
       update = local.updateInfo || null;
       if (!drag) bubblePos = local.overlayBubblePos || null;
-      data = local.rewardsData || null;
+      // Sem dados ainda (nunca sincronizou): mostra a barra mesmo assim, com "?" e o botão Sincronizar
+      data = local.rewardsData || {};
       settings = local.settings || {};
       collapsed = !!local.overlayCollapsed;
       hiddenToday = local.overlayHiddenDate === today();
