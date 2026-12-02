@@ -163,6 +163,9 @@ export async function applyDashboardSnapshot(snapshot) {
     dailySet: snapshot.dailySet,
     // /earn pode falhar sozinho: aí mantém o último valor (se for do mesmo dia; a virada zera)
     moreActivities: snapshot.moreActivities ?? data.moreActivities ?? null,
+    dailyStreak: snapshot.dailyStreak ?? null,
+    stampBonus: snapshot.stampBonus ?? null,
+    monthlyBonuses: snapshot.monthlyBonuses || [],
     tasks,
     lastSync: new Date().toISOString(),
     syncError: null,

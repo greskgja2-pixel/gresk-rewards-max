@@ -106,9 +106,10 @@ content escuta `REQUEST_SYNC`.
   máximo desses três. Ex.: 25/55 pts = 45%. Em 100% vira dourado "100% 🏆". Tooltip mostra o detalhe por fonte.
 - **⚙️ Configurações**: botão nos controles → `OPEN_OPTIONS` → SW chama `chrome.runtime.openOptionsPage()`
   (content script não pode chamar essa API).
-- **Bolinha arrastável** (minimizada): pointer events; < 5 px = clique (abre a barra), mais que isso = arrasto.
+- **Bolinha arrastável** (minimizada): pointer events; < 10 px = clique, mais que isso = arrasto. **Abre no `pointerup`**
+  (não no `click`; o `click` do mouse é ignorado, só `detail 0` = teclado abre). Ver erro 24.
   Posição salva em `storage.local.overlayBubblePos {x,y}` (vale para todas as abas, limitada à tela no resize).
-  O `click` que chega depois de um arrasto é ignorado. **Duplo clique** volta ao canto padrão.
+  **Duplo clique** volta ao canto padrão (na prática só se a barra não abrir no 1º clique).
   `setPointerCapture` em `try` (eventos sintéticos de teste não têm pointer ativo).
 - **Botões do criador na barra** (antes do ⚙️): ▶ YouTube (vermelho), Instagram (degradê), ❤️ Doar (dourado).
   Content script não importa constants.js → o SW grava `storage.local.creatorLinks {youtube,instagram,donate}` (booleans)
@@ -127,6 +128,10 @@ content escuta `REQUEST_SYNC`.
   = minutos, `activitiesLabel:"Minutes_ProgressLabel"`). Só aparece se `enabled` e `total > 0`; entra no placar. Sem clique
   (a extensão roda no Chrome; os minutos são medidos pelo próprio Edge). ✅ 2026-12-02: 40 min de YouTube parado = +5 min;
   **simular uso foi descartado** (não gera input confiável e é risco de ban).
+- **📱 App Bing** e **🧩 Série diária/Selos** (1.3.0): check-in do app (`streaks.bingapp`, entra no placar; feito no celular)
+  e chip informativo com `dailyStreak.days` + `stampBonus` (selos x/12 → +1000). Barra de progresso soma os pontos do dia
+  de Edge e app (`todayPoints`). Popup ganhou a seção **"Séries e bônus do mês"** (série diária, selos, séries de 7 dias
+  com bônus final, Bing Star, bônus de nível, buscador padrão x/14).
 - Chips: placar HOJE (pesquisas, Daily Set, Xbox), Pesquisas (clique = começar), Daily Set (clique = dashboard),
   Série Bing, Xbox Daily Play (clique = marcar/desmarcar manual via `TOGGLE_TASK`), Reivindicar, Saldo, Nível.
 - ✅ 2026-11-30: confirmado funcionando no Chrome do usuário (example.com, posição esquerda, dados reais).
@@ -142,7 +147,8 @@ content escuta `REQUEST_SYNC`.
 - `update.json` na raiz: `{ version, releasedAt, notes[], download }`. **Para lançar versão: subir `version`
   no manifest.json E no update.json (iguais) e dar push.** Extensões sem compactação não se atualizam sozinhas.
 - `src/utils/updater.js` (só SW): GET em `raw.githubusercontent.com/.../update.json?t=` (sem credenciais, nenhum
-  dado do usuário) ao instalar/recarregar e alarm `checkUpdate` a cada 6 h. Versão maior → `updateInfo.available`,
+  dado do usuário) ao instalar/recarregar, ao abrir o navegador (`onStartup`), alarm `checkUpdate` a cada **1 h** e
+  **ao abrir o popup** se a última consulta tiver mais de 10 min (ver erro 25). Versão maior → `updateInfo.available`,
   selo **NEW** rosa no ícone, notificação 1x por versão (clique abre a página), aviso 🚀 no popup e chip na barra.
 - Popup: faixa rosa "🚀 Nova versão X disponível" no topo (só quando há versão nova) + **rodapé com o status**:
   "v1.1.2 ✔ atualizada" (verde; só depois de 1 consulta ok ao GitHub), "v1.1.2 → 1.2.0 🚀" (rosa) ou "⚠️ sem
@@ -218,7 +224,12 @@ O dashboard virou app Next.js. Os dados vêm no HTML como flight data do RSC:
 | Pontos a reivindicar | /dashboard | model `pointsclaim` → `pointClaim.{points, entries[].expiryDate}` | ✅ |
 | Atividades de nível | /earn | models `levelup` (×5) → `levelUpActivity.{activity, days, daysMax, isCompleted}` | ✅ |
 | **Mais atividades** ("Continuar ganhando") | /earn | `"activityCards":[{title, description, points, isCompleted, isPromotional, isLocked, destination, offerId, hash, name, priority}]` (não é model: é prop de componente). Usamos `points > 0` e `isPromotional !== true` (5 itens em 2026-12-01, igual ao `morePromotions` da extensão oficial). DOM: `section#moreactivities` + `button[aria-expanded]` (aberto) + cartões `a[target=_blank]` com texto começando pelo título | ✅ |
-| Outros models vistos | | `coupons`, `dailystreak`, `dsebonus`, `levelbonus`, `starbonus`, `streakbonus`, `feedback` | não usados |
+| Série diária geral | /dashboard | model `dailystreak` → `streakCounter` (dias), `streakProtection.{isProtectionOn, remainingDays}` | ✅ 2026-12-02 |
+| Selos ("Bônus de selo") | /dashboard | model `streakbonus` → `bonus.{activityProgress, activitiesTotal, streakBonus}` (2/12 → +1000) | ✅ 2026-12-02 |
+| Bônus do mês ("Suas vantagens") | /dashboard | models `starbonus`, `levelbonus`, `dsebonus` → `bonus.{pointsMax, state, prevPointsEarned, prevPointsMax, pointsPerLevel}`; dse tem `daysProgress/daysMax` (Bing buscador padrão, 2/14). ⚠️ `state` ("complete"/"pending") = pagamento do **mês passado** | ✅ 2026-12-02 |
+| Pontos de cada dia das séries | ambas | `streak.dailyPoints[]` (bing [3×6,100], edge [5,10,20,30,40,80,120], bingapp [5,5,10,10,15,15,50], dailyset [30×6,100]); hoje = `dailyPoints[currentDay]`. Série do Daily Set fica em `dailyset.streak` | ✅ 2026-12-02 |
+| Outros models vistos | | `coupons` (vazio), `feedback` | não usados |
+| Resgates em destaque | /dashboard | só no HTML/props (sem model): gift card Xbox 1.120 pts | não usado |
 | Caixa de busca do Bing | bing.com | `#sb_form_q` (**TEXTAREA**, `name="q"`), form `#sb_form` → `/search` | ✅ |
 | Envio da busca | bing.com | `form.requestSubmit()` → URL `form=QBLH&pq=...&cvid=...` (igual busca manual) | ✅ |
 | ~~`/api/getuserinfo?type=1`~~ | | **morto**: responde redirect (`opaqueredirect`) → `fetch` dá "Failed to fetch" | ❌ |
@@ -353,6 +364,16 @@ Encontrados no esqueleto inicial (2026-11-30) — todos **corrigidos** na etapa 
     `node --experimental-vm-modules -e "new (require('vm').SourceTextModule)(src)"` (o truque de `new Function` dá
     falso erro com `import` em várias linhas).
 
+24. "Clico na bolinha e a barra não abre" (1.2.1): no Chrome do usuário o clique parado funcionava (testado em
+    example.com e YouTube), mas o limite de **5 px** transformava clique com mouse sensível/touchpad em arrasto, e o arrasto
+    ligava `suppressBubbleClick`, que engolia também o clique seguinte. Corrigido (1.2.2): limite 10 px, abre no
+    `pointerup` sem flag. Testado com PointerEvents no Edge headless (tremido 7 px abre; arrasto 30 px não; clique após arrasto abre).
+
+25. "A extensão não avisa que tem atualização, só mostra NEW quando clico no rodapé" (1.2.1): a consulta ao GitHub era
+    só no install/reload e a cada **6 h**, e o popup mostrava "✔ atualizada" com dado de horas atrás. Corrigido (1.2.2):
+    alarm de 1 h, consulta no `onStartup` e o popup consulta sozinho ao abrir se `checkedAt` tiver > 10 min.
+    **Regra: nunca afirmar "atualizada" com base em consulta velha.**
+
 Regras derivadas:
 - Mudou o manifest? Conferir que todo arquivo/pasta citado existe.
 - Content script novo? Sem `import` estático.
@@ -362,6 +383,7 @@ Regras derivadas:
 
 | Skill / ferramenta | Caminho | Para quê |
 |---|---|---|
+| **ler-dados-rewards** | `skills/ler-dados-rewards/SKILL.md` | snippet + passo a passo para ler/validar os models do Rewards no Chrome do usuário antes de criar uma missão; mapa de onde está cada dado |
 | **REA – Reverse Engineer Anything** (MCP, 274 ferramentas) + skill `reverse-engineer-anything` | `.mcp.json` (projeto) + `.claude/skills/` — **ambos no .gitignore** | engenharia reversa de apps/sites/binários (ex.: entender o JS do dashboard do Rewards) |
 
 REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
@@ -425,3 +447,6 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
   "Mais atividades" (`activityCards` no /earn). Implementado na barra e no popup; parser testado no /earn real
   (5 itens, 10/35 pts) e barra testada no Edge headless. Publicado como **1.2.0**. Edge 30 min: vídeo parado não conta (40 min de YouTube = só +5 min); simular uso foi descartado.
 - 2026-12-02 (18): chip 🌐 Navegar no Edge (minutos de hoje) na barra e no popup. Versão 1.2.1 preparada.
+- 2026-12-02 (19): bolinha minimizada não abria a barra (clique virava arrasto). Corrigido. Aviso de atualização passou a consultar a cada 1 h e ao abrir o popup. (Não publicado sozinho: entrou na 1.3.0.)
+- 2026-12-02 (20): missões que faltavam (app Bing, série diária, selos, séries de 7 dias com pontos, bônus do mês) na
+  barra e no popup; skill `ler-dados-rewards`. Publicado como **1.3.0** (inclui as correções da 1.2.2).

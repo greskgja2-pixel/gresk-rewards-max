@@ -3,7 +3,8 @@
  *
  * Extensões "carregadas sem compactação" não se atualizam sozinhas. Então:
  * 1. Publicamos no GitHub um `update.json` com a versão mais nova.
- * 2. A extensão consulta esse arquivo (ao iniciar e a cada 6 h). Só faz um GET público:
+ * 2. A extensão consulta esse arquivo (ao instalar/recarregar, ao abrir o navegador, a cada 1 h e ao abrir o
+ *    popup se a última consulta tiver mais de 10 min). Só faz um GET público:
  *    nenhum dado do usuário é enviado.
  * 3. Se houver versão maior que a do manifest → selo "NEW" no ícone, notificação (1x por versão),
  *    aviso no popup e na barra. A página src/update/update.html explica como atualizar.

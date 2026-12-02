@@ -1,10 +1,12 @@
 {
-  "version": "1.2.1",
+  "version": "1.3.0",
   "releasedAt": "2026-12-02",
   "notes": [
-    "Novo: 🌐 Navegar no Edge – mostra os minutos de hoje (ex.: 25/30 min) na barra e no popup",
-    "Dica: só conta o tempo usando o Edge de verdade (vídeo parado quase não conta)",
-    "Inclui a 1.2.0: ⭐ Mais atividades do Rewards na barra e no popup"
+    "Novo: 📱 Check-in no app Bing e 🧩 Série diária com selos (+1.000 pts) na barra e no popup",
+    "Novo no popup: seção \"Séries e bônus do mês\" (séries de 7 dias, Bing Star, bônus de nível, Bing como buscador padrão)",
+    "A barra de progresso do dia agora soma os pontos do Edge e do app Bing",
+    "Corrigido: clicar na bolinha minimizada sempre abre a barra",
+    "Corrigido: o aviso de versão nova aparece sozinho (verifica a cada 1 hora e ao abrir o popup)"
   ],
   "download": "https://github.com/greskgja2-pixel/gresk-rewards-max/archive/refs/heads/main.zip"
 }

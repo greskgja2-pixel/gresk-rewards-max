@@ -70,6 +70,7 @@ async function loadData() {
       render(response.data);
       renderSearchSession(response.searchSession);
       renderUpdate(response.update);
+      maybeAutoCheckUpdate(response.update);
     } else {
       showSync("Erro ao carregar dados", true);
     }
@@ -181,6 +182,10 @@ function renderTasks(data) {
   // Série do Edge (minutos navegando no Edge) — só se o Rewards oferecer para esta conta
   const edge = data.streaks?.edge?.enabled && data.streaks.edge.total > 0 ? data.streaks.edge : null;
   const edgeDone = !!edge && (edge.todayDone || edge.done >= edge.total);
+  // Check-in no app Bing (celular) — série "bingapp"
+  const app = data.streaks?.bingapp?.enabled && data.streaks.bingapp.total > 0 ? data.streaks.bingapp : null;
+  const appDone = !!app && (app.todayDone || app.done >= app.total);
+  const dsStreak = data.streaks?.dailyset;
 
   const rows = [
     {
@@ -190,7 +195,7 @@ function renderTasks(data) {
     },
     {
       key: TASK_KEYS.DAILY_SET, done: dsDone, name: "Daily Set",
-      hint: ds.total ? `${ds.completed}/${ds.total} atividades${dsDone ? "" : " – clique para fazer"}` : "sincronize para ver",
+      hint: ds.total ? `${ds.completed}/${ds.total} atividades${dsDone ? "" : " – clique para fazer"}${dsStreak ? ` · série ${dsStreak.days}/${dsStreak.totalDays}` : ""}` : "sincronize para ver",
       points: ds.pointsMax ? `${ds.pointsMax} pts` : "30 pts"
     },
     ...(ma ? [{
@@ -206,7 +211,12 @@ function renderTasks(data) {
     ...(edge ? [{
       key: "edgeStreak", done: edgeDone, name: "🌐 Navegar no Edge",
       hint: edgeDone ? `feito hoje – série ${edge.days}/7 dias` : `${edge.done}/${edge.total} min – use o Edge mexendo na página (vídeo parado não conta)`,
-      points: `série ${edge.days}/7`
+      points: edge.todayPoints ? `+${edge.todayPoints} pts` : `série ${edge.days}/7`
+    }] : []),
+    ...(app ? [{
+      key: "bingApp", done: appDone, name: "📱 Check-in no app Bing",
+      hint: appDone ? `feito hoje – série ${app.days}/7 dias` : `abra o app Bing no celular e toque em check-in · série ${app.days}/7`,
+      points: app.todayPoints ? `+${app.todayPoints} pts` : "celular"
     }] : []),
     {
       key: TASK_KEYS.XBOX_DAILY, done: xboxDone, name: "🎮 Xbox Daily Play",
@@ -216,7 +226,7 @@ function renderTasks(data) {
   ];
 
   // Placar = mesmo da barra: pesquisas + Daily Set (+ Mais atividades) + Xbox
-  const goals = [sDone, dsDone, ...(ma ? [maDone] : []), ...(edge ? [edgeDone] : []), xboxDone];
+  const goals = [sDone, dsDone, ...(ma ? [maDone] : []), ...(edge ? [edgeDone] : []), ...(app ? [appDone] : []), xboxDone];
   els.taskScore.textContent = `${goals.filter(Boolean).length}/${goals.length}`;
 
   els.taskList.innerHTML = rows.map(r => `
@@ -226,6 +236,43 @@ function renderTasks(data) {
         <div class="task-points">${escapeHtml(r.points)}</div>
       </li>
     `).join("");
+
+  renderBonuses(data);
+}
+
+/** Séries de longo prazo e bônus mensais (informativo: o Rewards paga sozinho quando cumpre). */
+function renderBonuses(data) {
+  const fmtN = n => Number(n || 0).toLocaleString("pt-BR");
+  const rows = [];
+  const dsk = data.dailyStreak;
+  if (dsk) rows.push({ done: false, ico: "🔥", name: `Série diária: ${dsk.days} dia${dsk.days === 1 ? "" : "s"}`,
+    hint: dsk.protectionOn ? `proteção de série ligada (${dsk.protectionDays} dias)` : "use o Rewards todo dia", points: "" });
+  const st = data.stampBonus;
+  if (st) rows.push({ done: st.done >= st.total, ico: "🧩", name: `Selos: ${st.done}/${st.total}`,
+    hint: "cada dia completo vale um selo", points: `+${fmtN(st.points)}` });
+  const s = data.streaks || {};
+  if (s.dailyset) rows.push({ done: s.dailyset.days >= s.dailyset.totalDays, ico: "📅", name: `Série do Daily Set: ${s.dailyset.days}/${s.dailyset.totalDays}`,
+    hint: "faça as 3 atividades todo dia", points: s.dailyset.finalBonus ? `+${s.dailyset.finalBonus} no 7º` : "" });
+  if (s.edge?.enabled) rows.push({ done: false, ico: "🌐", name: `Série do Edge: ${s.edge.days}/${s.edge.totalDays}`,
+    hint: "30 min de Edge por dia", points: s.edge.finalBonus ? `+${s.edge.finalBonus} no 7º` : "" });
+  if (s.bingapp?.enabled) rows.push({ done: false, ico: "📱", name: `Série do app Bing: ${s.bingapp.days}/${s.bingapp.totalDays}`,
+    hint: "check-in no app todo dia", points: s.bingapp.finalBonus ? `+${s.bingapp.finalBonus} no 7º` : "" });
+  for (const b of data.monthlyBonuses || []) {
+    // ⚠️ `state` é do pagamento do MÊS PASSADO (igual ao ✓ / "Pendente" do dashboard), não deste mês
+    const done = b.state === "complete";
+    let hint = b.prevMax ? `mês passado: ${fmtN(b.prevEarned)}/${fmtN(b.prevMax)}${done ? " ✓ pago" : b.state === "pending" ? " (pendente)" : ""}` : "";
+    if (b.key === "dse") hint = `Bing como buscador padrão: ${b.daysProgress ?? 0}/${b.daysMax ?? 14} dias${hint ? " · " + hint : ""}`;
+    if (b.key === "star") hint = `pontos extras por usar o Bing${hint ? " · " + hint : ""}`;
+    rows.push({ done, ico: b.key === "star" ? "⭐" : b.key === "level" ? "🎖️" : "🔎", name: b.name, hint,
+      points: `${b.key === "star" ? "até " : ""}${fmtN(b.points)} pts` });
+  }
+  document.getElementById("bonusSection").hidden = rows.length === 0;
+  document.getElementById("bonusList").innerHTML = rows.map(r => `
+      <li class="task-item ${r.done ? "done" : ""}">
+        <div class="task-check">${r.done ? "✓" : r.ico}</div>
+        <div class="task-name">${escapeHtml(r.name)}<span class="task-hint">${escapeHtml(r.hint)}</span></div>
+        <div class="task-points">${escapeHtml(r.points)}</div>
+      </li>`).join("");
 }
 
 function renderTrophies(trophies) {
@@ -385,14 +432,28 @@ function renderUpdate(update) {
   }
 }
 
-// Clique no rodapé: verifica agora se há versão nova
-document.getElementById("versionText").addEventListener("click", async () => {
+// Verifica agora no GitHub se há versão nova
+async function checkUpdateNow() {
   const ver = document.getElementById("versionText");
   ver.textContent = "Verificando…";
   const res = await chrome.runtime.sendMessage({ type: "CHECK_UPDATE" }).catch(() => null);
   renderUpdate(res?.update);
   if (res?.update?.error) ver.textContent = "⚠️ sem conexão – tente de novo";
-});
+}
+
+// Ao abrir o popup: se a última consulta tem mais de 10 min, consulta de novo sozinho.
+// (Antes só consultava a cada 6 h e o popup dizia "✔ atualizada" com dado velho — erro 25 no CLAUDE.md.)
+const AUTO_CHECK_AFTER_MS = 10 * 60 * 1000;
+let autoChecked = false;
+function maybeAutoCheckUpdate(update) {
+  if (autoChecked) return;
+  autoChecked = true;
+  const last = update?.checkedAt ? Date.parse(update.checkedAt) : 0;
+  if (!update?.available && Date.now() - last > AUTO_CHECK_AFTER_MS) checkUpdateNow();
+}
+
+// Clique no rodapé: verifica agora se há versão nova
+document.getElementById("versionText").addEventListener("click", checkUpdateNow);
 
 document.getElementById("updateAlert").addEventListener("click", () => {
   chrome.runtime.sendMessage({ type: "OPEN_UPDATE" });

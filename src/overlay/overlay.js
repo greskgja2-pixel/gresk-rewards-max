@@ -356,15 +356,18 @@
     // Série do Edge (minutos de navegação no Edge): só se o Rewards oferecer para esta conta
     const edge = data.streaks?.edge?.enabled && data.streaks.edge.total > 0 ? data.streaks.edge : null;
     const edgeDone = !!edge && (edge.todayDone || edge.done >= edge.total);
+    // Check-in no app Bing (celular)
+    const app = data.streaks?.bingapp?.enabled && data.streaks.bingapp.total > 0 ? data.streaks.bingapp : null;
+    const appDone = !!app && (app.todayDone || app.done >= app.total);
 
     // Placar: tarefas do dia que contam
-    const goals = [sDone, dsDone, ...(ma ? [maDone] : []), ...(edge ? [edgeDone] : []), xboxDone];
+    const goals = [sDone, dsDone, ...(ma ? [maDone] : []), ...(edge ? [edgeDone] : []), ...(app ? [appDone] : []), xboxDone];
     const doneCount = goals.filter(Boolean).length;
 
     let html = `
       <div class="logo">${joystickSvg("rmbrPadBar")}<span class="brand"><span class="w">Rewards</span><span class="maxcol"><span class="max">Max</span><span class="gresk">Gresk</span></span></span></div>
       <div class="score" title="Tarefas do dia concluídas"><small>HOJE</small><b>${doneCount}/${goals.length}</b></div>
-      ${xpBar(synced, sp, sMax, ds, xboxDone, ma)}`;
+      ${xpBar(synced, sp, sMax, ds, xboxDone, ma, [edge && { pts: edge.todayPoints, done: edgeDone, lbl: "Edge" }, app && { pts: app.todayPoints, done: appDone, lbl: "App Bing" }])}`;
 
     if (update?.available) {
       html += chip({ id: "update", cls: "alert", color: "#ff3cac", ico: "🚀", lbl: "Nova versão", val: `Atualizar p/ ${update.latest}`, title: "Clique para ver como atualizar a extensão" });
@@ -390,6 +393,17 @@
 
     if (edge) {
       html += chip({ id: "noop", cls: edgeDone ? "done" : "todo", color: "#00b7c3", ico: "🌐", lbl: "Navegar no Edge", val: edgeDone ? "30 min ✔" : `${edge.done}/${edge.total} min`, meter: pct(edge.done, edge.total), title: edgeDone ? `Minutos do Edge feitos hoje · série ${edge.days}/7 dias` : `Use o Edge por ${edge.total} min hoje, mexendo na página (vídeo parado quase não conta). Série ${edge.days}/7 dias. Atualiza ao sincronizar.` });
+    }
+
+    if (app) {
+      html += chip({ id: "noop", cls: appDone ? "done" : "todo", color: "#0078d4", ico: "📱", lbl: "App Bing", val: appDone ? "Check-in ✔" : "Check-in", title: appDone ? `Check-in feito · série ${app.days}/7` : `Abra o app Bing no celular e faça o check-in${app.todayPoints ? ` (+${app.todayPoints} pts)` : ""} · série ${app.days}/7` });
+    }
+
+    const dsk = data.dailyStreak, stamp = data.stampBonus;
+    if (dsk || stamp) {
+      html += chip({ id: "noop", cls: "", color: "#ffd60a", ico: "🧩", lbl: dsk ? `Série diária ${dsk.days} dia${dsk.days === 1 ? "" : "s"}` : "Selos",
+        val: stamp ? `Selos ${stamp.done}/${stamp.total}` : "–", meter: stamp ? pct(stamp.done, stamp.total) : null,
+        title: stamp ? `Complete ${stamp.total} selos para ganhar +${fmt(stamp.points)} pts. Cada dia completo vale um selo.` : "Série diária do Rewards" });
     }
 
     html += chip({ id: "xbox", cls: xboxDone ? "done" : "todo", ico: "🎮", lbl: "Xbox Daily Play", val: xboxDone ? "Feito" : "Jogar 15 min", title: xboxDone ? "Clique para desmarcar" : "Jogou hoje no Xbox/Game Pass? Clique para marcar como feito" });
@@ -472,16 +486,20 @@
    * (Xbox estimado em 10 pts, marcado à mão). Só conta o que a extensão acompanha — não inclui bônus avulsos.
    */
   const XBOX_DAILY_PTS = 10;
-  function xpBar(synced, sp, sMax, ds, xboxDone, ma) {
+  function xpBar(synced, sp, sMax, ds, xboxDone, ma, extras = []) {
     const sPts = synced ? Math.min(sp.current || 0, sMax) : 0;
     const dsMax = ds.pointsMax || 30;
     const dsPts = Math.min(ds.pointsEarned ?? (ds.completed || 0) * 10, dsMax);
     const maMax = ma?.pointsMax || 0;
     const maPts = Math.min(ma?.pointsEarned || 0, maMax);
-    const earned = sPts + dsPts + maPts + (xboxDone ? XBOX_DAILY_PTS : 0);
-    const max = sMax + dsMax + maMax + XBOX_DAILY_PTS;
+    // Séries com pontos do dia conhecidos (Edge, app Bing): dailyPoints[currentDay] do dashboard
+    const ex = extras.filter(e => e && e.pts > 0);
+    const exPts = ex.reduce((a, e) => a + (e.done ? e.pts : 0), 0);
+    const exMax = ex.reduce((a, e) => a + e.pts, 0);
+    const earned = sPts + dsPts + maPts + exPts + (xboxDone ? XBOX_DAILY_PTS : 0);
+    const max = sMax + dsMax + maMax + exMax + XBOX_DAILY_PTS;
     const p = pct(earned, max);
-    const tip = `Pesquisas ${sPts}/${sMax} · Daily Set ${dsPts}/${dsMax}${ma ? ` · Mais atividades ${maPts}/${maMax}` : ""} · Xbox ${xboxDone ? XBOX_DAILY_PTS : 0}/${XBOX_DAILY_PTS}`;
+    const tip = `Pesquisas ${sPts}/${sMax} · Daily Set ${dsPts}/${dsMax}${ma ? ` · Mais atividades ${maPts}/${maMax}` : ""}${ex.map(e => ` · ${e.lbl} ${e.done ? e.pts : 0}/${e.pts}`).join("")} · Xbox ${xboxDone ? XBOX_DAILY_PTS : 0}/${XBOX_DAILY_PTS}`;
     return `<div class="xp ${p >= 100 ? "full" : ""}" title="${esc(tip)}">
       <div class="xp-top"><span>Progresso do dia</span><b>${p >= 100 ? "100% 🏆" : p + "%"}</b></div>
       <div class="xp-bar"><i style="width:${p}%"></i></div>
@@ -491,8 +509,17 @@
 
   // ---------- Bolinha arrastável ----------
   // Posição salva em storage.local (overlayBubblePos = { x, y } em px a partir do canto superior esquerdo)
-  let bubblePos = null, drag = null, suppressBubbleClick = false;
+  let bubblePos = null, drag = null;
   const BUBBLE = 52;
+  // Até 10 px de movimento ainda é clique (5 px era pouco: mouse sensível/touchpad "arrastava" sem querer
+  // e a barra não abria — erro registrado no CLAUDE.md).
+  const DRAG_THRESHOLD = 10;
+
+  function openBar() {
+    collapsed = false;
+    chrome.storage.local.set({ overlayCollapsed: false });
+    render();
+  }
 
   function applyBubblePos() {
     const b = $("bubble");
@@ -513,24 +540,24 @@
   bubbleEl.addEventListener("pointermove", (e) => {
     if (!drag) return;
     const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
-    if (!drag.moved && Math.hypot(dx, dy) < 5) return;     // menos de 5 px = clique, não arrasto
+    if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;   // pouco movimento = clique, não arrasto
     drag.moved = true;
     bubbleEl.classList.add("dragging");
     bubblePos = { x: drag.ox + dx, y: drag.oy + dy };
     applyBubblePos();
   });
-  const endDrag = () => {
+  // A barra abre no pointerup (sem arrasto), não no "click": não depende de o click chegar
+  // (antes, um arrasto deixava uma flag ligada e o clique seguinte era ignorado).
+  const endDrag = (e, cancelled) => {
     if (!drag) return;
     const moved = drag.moved;
     drag = null;
     bubbleEl.classList.remove("dragging");
-    if (moved) {
-      suppressBubbleClick = true;                           // o click logo após o arrasto não abre a barra
-      chrome.storage.local.set({ overlayBubblePos: bubblePos });
-    }
+    if (moved) chrome.storage.local.set({ overlayBubblePos: bubblePos });
+    else if (!cancelled && (e.button === 0 || e.button === undefined)) openBar();
   };
-  bubbleEl.addEventListener("pointerup", endDrag);
-  bubbleEl.addEventListener("pointercancel", endDrag);
+  bubbleEl.addEventListener("pointerup", e => endDrag(e, false));
+  bubbleEl.addEventListener("pointercancel", e => endDrag(e, true));
   bubbleEl.addEventListener("dblclick", () => {             // duplo clique: volta ao canto padrão
     bubblePos = null;
     chrome.storage.local.remove("overlayBubblePos");
@@ -541,10 +568,8 @@
   // ---------- Ações ----------
   root.addEventListener("click", async (e) => {
     if (e.target.closest("#bubble")) {
-      if (suppressBubbleClick) { suppressBubbleClick = false; return; }
-      collapsed = false;
-      chrome.storage.local.set({ overlayCollapsed: false });
-      render();
+      // Clique do mouse já foi tratado no pointerup. detail 0 = Enter/Espaço no teclado ou .click() de teste.
+      if (e.detail === 0) openBar();
       return;
     }
     const el = e.target.closest("[data-act]");

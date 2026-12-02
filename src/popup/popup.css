@@ -536,3 +536,8 @@ body {
   color: #ff3cac;
   font-weight: 800;
 }
+
+/* Séries e bônus do mês: mesma cara das tarefas, mas sem clique */
+.bonus-list .task-item { cursor: default; }
+.bonus-list .task-item:hover { transform: none; }
+.bonus-list .task-check { font-size: 13px; }

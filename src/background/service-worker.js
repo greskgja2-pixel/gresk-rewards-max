@@ -68,6 +68,7 @@ chrome.runtime.onStartup.addListener(async () => {
   log("Navegador iniciado – Gresk Rewards MAX ativo");
   await resetDailyTasksIfNeeded();
   await scheduleAlarms();
+  checkForUpdate().catch(err => log("Checagem de atualização falhou:", err));
 });
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {

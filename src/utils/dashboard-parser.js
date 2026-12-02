@@ -205,19 +205,53 @@ export function parseRewards(flights, dateKey) {
     }))
   };
 
-  // Séries (streaks) por parceiro: bing, edge, bingapp, visualsearch...
+  // Séries (streaks) por parceiro: bing, edge, bingapp (models "streak") + dailyset (dentro do model dailyset).
+  // ✅ 2026-12-02: `dailyPoints` = pontos de cada dia da série (ex. edge [5,10,20,30,40,80,120]); o de hoje é
+  // dailyPoints[currentDay]. activitiesCompleted/Total = pesquisas, minutos (edge), check-in (bingapp) ou atividades.
   const streaks = {};
-  for (const s of findModels(all, "streak")) {
-    const st = s.streak;
+  const streakModels = findModels(all, "streak").map(s => s.streak);
+  if (ds?.streak) streakModels.push(ds.streak);
+  for (const st of streakModels) {
     if (!st?.partner || streaks[st.partner]) continue;
+    const pts = Array.isArray(st.dailyPoints) ? st.dailyPoints.map(num) : [];
+    const day = num(st.currentDay);
     streaks[st.partner] = {
       days: num(st.completedDays),
+      totalDays: num(st.totalDays) || 7,
       todayDone: st.isCurrentDayCompleted === true,
       enabled: st.isEnabled !== false,
       done: num(st.activitiesCompleted),
-      total: num(st.activitiesTotal)
+      total: num(st.activitiesTotal),
+      todayPoints: pts[day] ?? null,
+      finalBonus: pts.length ? pts[pts.length - 1] : null
     };
   }
+
+  // Série diária geral (🔥 "1 dia") + selos (2/12 → +1000 pts) — models dailystreak e streakbonus do /dashboard
+  const dsk = findModels(all, "dailystreak")[0];
+  const dailyStreak = dsk
+    ? { days: num(dsk.streakCounter), protectionOn: dsk.streakProtection?.isProtectionOn === true, protectionDays: num(dsk.streakProtection?.remainingDays) }
+    : null;
+  const sb = findModels(all, "streakbonus")[0]?.bonus;
+  const stampBonus = sb && num(sb.activitiesTotal) > 0
+    ? { done: num(sb.activityProgress), total: num(sb.activitiesTotal), points: num(sb.streakBonus) }
+    : null;
+
+  // Bônus mensais ("Suas vantagens"): Bing Star, subida de nível, pesquisa padrão (Bing como buscador por 14 dias)
+  const BONUS = [["starbonus", "star", "Bônus Bing Star"], ["levelbonus", "level", "Bônus mensal de nível"], ["dsebonus", "dse", "Bônus por pesquisa padrão"]];
+  const monthlyBonuses = BONUS.map(([type, key, name]) => {
+    const b = findModels(all, type)[0]?.bonus;
+    if (!b) return null;
+    return {
+      key, name,
+      points: num(b.pointsMax),
+      state: String(undef(b.state) || ""),           // "complete" | "pending" | ...
+      prevEarned: num(b.prevPointsEarned),
+      prevMax: num(b.prevPointsMax),
+      daysProgress: b.daysProgress != null ? num(b.daysProgress) : null,
+      daysMax: b.daysMax != null ? num(b.daysMax) : null
+    };
+  }).filter(Boolean);
 
   // Pontos para reivindicar (expiram!)
   const claim = findModels(all, "pointsclaim")[0]?.pointClaim;
@@ -255,7 +289,7 @@ export function parseRewards(flights, dateKey) {
     snapshot: {
       availablePoints, pointsToday, level, levelRaw: levelNum != null ? `nível ${levelNum}` : null,
       dayEndsAt, levelProgress, levelTarget, pointsPerSearch, searchProgress, dailySet, streaks, pointsToClaim, levelUp,
-      moreActivities
+      moreActivities, dailyStreak, stampBonus, monthlyBonuses
     }
   };
 }

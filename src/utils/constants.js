@@ -120,5 +120,5 @@ export const UPDATE = {
   repoUrl: `https://github.com/${REPO}`,
   infoUrl: `https://raw.githubusercontent.com/${REPO}/main/update.json`,
   downloadUrl: `https://github.com/${REPO}/archive/refs/heads/main.zip`,
-  checkEveryMinutes: 360
+  checkEveryMinutes: 60     // 6 h era muito: o usuário só via a versão nova clicando no rodapé
 };
