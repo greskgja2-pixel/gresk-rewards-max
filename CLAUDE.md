@@ -132,6 +132,11 @@ content escuta `REQUEST_SYNC`.
   e chip informativo com `dailyStreak.days` + `stampBonus` (selos x/12 → +1000). Barra de progresso soma os pontos do dia
   de Edge e app (`todayPoints`). Popup ganhou a seção **"Séries e bônus do mês"** (série diária, selos, séries de 7 dias
   com bônus final, Bing Star, bônus de nível, buscador padrão x/14).
+- **Painéis de ajuda** (1.3.1, pedido do usuário): chips Edge, App Bing, Série diária e Xbox abrem painel (`panelOpen = "p-edge"` etc.,
+  `helpPanel()`) explicando o que fazer. Edge tem botão **"Abrir o Edge"** = link `microsoft-edge:https://www.bing.com/`
+  (protocolo do Windows; o Chrome pergunta antes de abrir). ⚠️ não testado no Chrome real. Xbox: marcar/desmarcar fica no painel.
+  Popup: linhas Edge/App abrem a ajuda (`.task-help`); Edge também abre o Edge. Barra de progresso = "Pontos de hoje"
+  (`data.today`; Xbox só entra se marcado). Popup: HOJE = `today.earned`, "Máx. hoje" = `today.max`.
 - Chips: placar HOJE (pesquisas, Daily Set, Xbox), Pesquisas (clique = começar), Daily Set (clique = dashboard),
   Série Bing, Xbox Daily Play (clique = marcar/desmarcar manual via `TOGGLE_TASK`), Reivindicar, Saldo, Nível.
 - ✅ 2026-11-30: confirmado funcionando no Chrome do usuário (example.com, posição esquerda, dados reais).
@@ -218,7 +223,8 @@ O dashboard virou app Next.js. Os dados vêm no HTML como flight data do RSC:
 |---|---|---|---|
 | Saldo + nível | /dashboard | `{"balance":8010,"level":1}` | ✅ |
 | Nível, progresso mensal | /dashboard | model `membership` → `level`, `pointsProgress`, `pointsRequirement`, `pointsPerSearch`, `levelRequirements` | ✅ |
-| Pesquisas de hoje | **/earn** | model `pointbreakdown` → `pointsCounters.pc.{progress,max}`, `totalPoints` | ✅ |
+| Pesquisas de hoje | **/earn** | model `pointbreakdown` → `pointsCounters.pc.{progress,max}`; ⚠️ `totalPoints` = **total do MÊS** (= `pointsHistory.thisMonth.earn`), não de hoje (erro 26) | ✅ |
+| **Pontos de hoje** | (calculado) | o Rewards não manda pronto: soma pesquisas + Daily Set + Mais atividades + `dailyPoints[currentDay]` de Edge e app → `rewardsData.today {earned, max, parts[]}` | ✅ 2026-12-02 |
 | Daily Set | /dashboard e /earn | model `dailyset` → `dailySetItems[]{date "MM/DD/YYYY", isCompleted, points, title, destination}` + `streak` | ✅ |
 | Séries | ambas | models `streak` (×3: bing, edge, bingapp) → `streak.{partner, completedDays, isCurrentDayCompleted}` | ✅ |
 | Pontos a reivindicar | /dashboard | model `pointsclaim` → `pointClaim.{points, entries[].expiryDate}` | ✅ |
@@ -374,6 +380,13 @@ Encontrados no esqueleto inicial (2026-11-30) — todos **corrigidos** na etapa 
     alarm de 1 h, consulta no `onStartup` e o popup consulta sozinho ao abrir se `checkedAt` tiver > 10 min.
     **Regra: nunca afirmar "atualizada" com base em consulta velha.**
 
+26. "O Rewards diz que hoje dava até 75 pts e fiz todos, mas a extensão não mostra": `pointbreakdown.totalPoints` (257) era usado
+    como "pontos de hoje", mas é o total do mês. E o "máximo de hoje" não existia (o popup mostrava um "Objetivo 50" fixo).
+    Corrigido (1.3.1): `today` calculado no parser + "Máx. hoje". ⚠️ Não achei o texto "até 75 pontos" no /dashboard, /earn
+    nem no panelflyout — perguntar ao usuário onde aparece para conferir se a soma bate.
+27. "O card do app Bing não reconheceu que usei o Bing no celular": o Rewards real dizia `bingapp 0/1, isCurrentDayCompleted:false`.
+    Usar/pesquisar no app não conta; precisa tocar no **check-in**. A extensão estava certa → explicar no painel de ajuda.
+
 Regras derivadas:
 - Mudou o manifest? Conferir que todo arquivo/pasta citado existe.
 - Content script novo? Sem `import` estático.
@@ -450,3 +463,5 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
 - 2026-12-02 (19): bolinha minimizada não abria a barra (clique virava arrasto). Corrigido. Aviso de atualização passou a consultar a cada 1 h e ao abrir o popup. (Não publicado sozinho: entrou na 1.3.0.)
 - 2026-12-02 (20): missões que faltavam (app Bing, série diária, selos, séries de 7 dias com pontos, bônus do mês) na
   barra e no popup; skill `ler-dados-rewards`. Publicado como **1.3.0** (inclui as correções da 1.2.2).
+- 2026-12-02 (21): painéis de ajuda nos chips (Edge abre o Edge), pontos de hoje corrigidos (totalPoints era do mês),
+  app Bing explicado (precisa do check-in). Versão 1.3.1 preparada.

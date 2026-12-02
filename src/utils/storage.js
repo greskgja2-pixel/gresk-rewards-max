@@ -112,6 +112,7 @@ export async function resetDailyTasksIfNeeded() {
     searchProgress: { current: 0, max: data.searchProgress?.max || 0 },
     dailySet: { completed: 0, total: 0, pointsEarned: 0, pointsMax: 0 },
     moreActivities: null,
+    today: null,
     tasks: emptyTasks(),
     streak: streakAlive ? data.streak : 0,
     currentDay: today,
@@ -163,6 +164,8 @@ export async function applyDashboardSnapshot(snapshot) {
     dailySet: snapshot.dailySet,
     // /earn pode falhar sozinho: aí mantém o último valor (se for do mesmo dia; a virada zera)
     moreActivities: snapshot.moreActivities ?? data.moreActivities ?? null,
+    today: snapshot.today ?? null,             // { earned, max, parts[] } pontos de hoje (soma das fontes do Rewards)
+    monthEarned: snapshot.monthEarned ?? data.monthEarned ?? null,
     dailyStreak: snapshot.dailyStreak ?? null,
     stampBonus: snapshot.stampBonus ?? null,
     monthlyBonuses: snapshot.monthlyBonuses || [],

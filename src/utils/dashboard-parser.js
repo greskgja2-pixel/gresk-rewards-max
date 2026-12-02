@@ -160,7 +160,7 @@ export function parseRewards(flights, dateKey) {
   // Pesquisas de hoje (página /earn)
   const counters = findModels(earn || all, "pointbreakdown")[0]?.pointsCounters;
   let searchProgress = { current: 0, max: 0 };
-  let pointsToday = null;
+  let monthEarned = null;
   if (counters) {
     const pc = counters.pc || {};
     const mobile = counters.mobile || {};
@@ -168,7 +168,8 @@ export function parseRewards(flights, dateKey) {
       current: num(pc.progress) + num(mobile.progress),
       max: num(pc.max) + num(mobile.max)
     };
-    pointsToday = counters.totalPoints != null ? num(counters.totalPoints) : null;
+    // ⚠️ 2026-12-02: `totalPoints` é o total do MÊS (igual a pointsHistory.thisMonth.earn), não de hoje (erro 26).
+    monthEarned = counters.totalPoints != null ? num(counters.totalPoints) : null;
   } else {
     warnings.push("pointbreakdown (pesquisas de hoje) não encontrado");
   }
@@ -282,12 +283,30 @@ export function parseRewards(flights, dateKey) {
   const moreActivities = earn ? parseMoreActivities(earn) : null;
   if (earn && !moreActivities) warnings.push("activityCards (Continuar ganhando) não encontrado");
 
+  // Pontos de HOJE = soma do que o Rewards mostra hoje (o próprio Rewards não manda esse número pronto).
+  // Fontes: pesquisas + Daily Set + Mais atividades + pontos do dia das séries Edge e app Bing (dailyPoints[currentDay]).
+  const todayParts = [];
+  if (searchProgress.max > 0) todayParts.push({ key: "search", label: "Pesquisas", earned: Math.min(searchProgress.current, searchProgress.max), max: searchProgress.max });
+  if (dailySet.pointsMax > 0) todayParts.push({ key: "dailyset", label: "Daily Set", earned: dailySet.pointsEarned, max: dailySet.pointsMax });
+  if (moreActivities?.pointsMax > 0) todayParts.push({ key: "more", label: "Mais atividades", earned: moreActivities.pointsEarned, max: moreActivities.pointsMax });
+  for (const [key, label] of [["edge", "Edge"], ["bingapp", "App Bing"]]) {
+    const st = streaks[key];
+    if (st?.enabled && st.todayPoints > 0) {
+      const done = st.todayDone || (st.total > 0 && st.done >= st.total);
+      todayParts.push({ key, label, earned: done ? st.todayPoints : 0, max: st.todayPoints });
+    }
+  }
+  const today = todayParts.length
+    ? { earned: todayParts.reduce((a, p) => a + p.earned, 0), max: todayParts.reduce((a, p) => a + p.max, 0), parts: todayParts }
+    : null;
+  const pointsToday = today ? today.earned : null;
+
   return {
     ok: true,
     warnings,
     shape,
     snapshot: {
-      availablePoints, pointsToday, level, levelRaw: levelNum != null ? `nível ${levelNum}` : null,
+      availablePoints, pointsToday, today, monthEarned, level, levelRaw: levelNum != null ? `nível ${levelNum}` : null,
       dayEndsAt, levelProgress, levelTarget, pointsPerSearch, searchProgress, dailySet, streaks, pointsToClaim, levelUp,
       moreActivities, dailyStreak, stampBonus, monthlyBonuses
     }

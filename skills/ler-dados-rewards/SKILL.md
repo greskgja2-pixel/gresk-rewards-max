@@ -37,7 +37,8 @@ e ler com o mesmo `objectAt` (ele aceita `{` e `[`).
 | Missão | Página | Fonte |
 |---|---|---|
 | Saldo / nível | /dashboard | `{"balance":N,"level":N}`, model `membership` |
-| Pesquisas de hoje | /earn | model `pointbreakdown` → `pointsCounters.pc` |
+| Pesquisas de hoje | /earn | model `pointbreakdown` → `pointsCounters.pc` (⚠️ `totalPoints` é do MÊS) |
+| Pontos de hoje | — | não vem pronto: somar as fontes do dia (ver `today` no parser) |
 | Daily Set + série 2/7 | ambas | model `dailyset` → `dailySetItems[]`, `streak` |
 | Mais atividades | /earn | `activityCards[]` (points > 0, isPromotional ≠ true) |
 | Séries bing / edge (minutos) / bingapp (check-in) | ambas | models `streak` → `activitiesCompleted/Total`, `dailyPoints[currentDay]` |
@@ -53,3 +54,6 @@ e ler com o mesmo `objectAt` (ele aceita `{` e `[`).
 - Teste visual da barra/popup: HTML no scratchpad com `window.chrome` mockado + Edge headless (`--allow-file-access-from-files --screenshot`).
   Gere o HTML de teste do popup a partir do `popup.html` **atual** (um teste velho deu "Falha ao falar com a extensão" por falta de elemento novo).
 - Só mostrar como tarefa o que conseguimos ler do Rewards (erro 19).
+- Usuário diz que fez e a extensão não marcou? Primeiro ler o model no Rewards real: se lá também está pendente, o problema
+  não é nosso (ex.: app Bing exige tocar no check-in, erro 27) → explicar no painel de ajuda.
+- Desconfie do nome do campo: `totalPoints` parecia "de hoje" e era do mês (erro 26). Compare com o que o usuário vê.

@@ -94,9 +94,12 @@ function render(data) {
   const limits = LEVEL_LIMITS[level];
 
   // Pontos
-  els.pointsToday.textContent = formatPoints(data.pointsToday);
+  // Pontos de hoje = soma das fontes do Rewards (parser); "Máx. hoje" = quanto o Rewards permite hoje
+  els.pointsToday.textContent = data.today ? formatPoints(data.today.earned) : (data.lastSync ? "–" : "0");
+  els.pointsToday.parentElement.title = data.today ? data.today.parts.map(p => `${p.label} ${p.earned}/${p.max}`).join(" · ") : "";
   els.totalPoints.textContent = data.lastSync ? formatPoints(data.totalPoints) : "–";
-  els.dailyGoal.textContent = formatPoints(data.dailyGoal || 50);
+  els.dailyGoal.textContent = data.today ? formatPoints(data.today.max) : "–";
+  els.dailyGoal.parentElement.title = data.monthEarned != null ? `Ganhos este mês: ${formatPoints(data.monthEarned)} pts` : "";
   els.levelBadge.textContent = LEVEL_LABELS[level] || "Membro";
   els.levelBadge.title = data.levelRaw ? `Nível no dashboard: ${data.levelRaw}` : "";
 
@@ -210,12 +213,14 @@ function renderTasks(data) {
     }] : []),
     ...(edge ? [{
       key: "edgeStreak", done: edgeDone, name: "🌐 Navegar no Edge",
-      hint: edgeDone ? `feito hoje – série ${edge.days}/7 dias` : `${edge.done}/${edge.total} min – use o Edge mexendo na página (vídeo parado não conta)`,
+      hint: edgeDone ? `feito hoje – série ${edge.days}/7 dias` : `${edge.done}/${edge.total} min – clique para abrir o Edge`,
+      help: "Use o Edge logado na mesma conta e navegue de verdade (ler, rolar, clicar). Vídeo parado quase não conta. O Chrome vai perguntar se pode abrir o Edge: clique em Abrir.",
       points: edge.todayPoints ? `+${edge.todayPoints} pts` : `série ${edge.days}/7`
     }] : []),
     ...(app ? [{
       key: "bingApp", done: appDone, name: "📱 Check-in no app Bing",
-      hint: appDone ? `feito hoje – série ${app.days}/7 dias` : `abra o app Bing no celular e toque em check-in · série ${app.days}/7`,
+      hint: appDone ? `feito hoje – série ${app.days}/7 dias` : `pendente no celular – clique para ver como · série ${app.days}/7`,
+      help: "Só usar o app não conta: no app Microsoft Bing (logado na mesma conta), toque no menu ☰ ou no perfil → Rewards → cartão Check-in.",
       points: app.todayPoints ? `+${app.todayPoints} pts` : "celular"
     }] : []),
     {
@@ -232,7 +237,7 @@ function renderTasks(data) {
   els.taskList.innerHTML = rows.map(r => `
       <li class="task-item ${r.cls || ""} ${r.done ? "done" : ""}" data-task="${r.key}">
         <div class="task-check">${r.done ? "✓" : ""}</div>
-        <div class="task-name">${escapeHtml(r.name)}<span class="task-hint">${escapeHtml(r.hint)}</span></div>
+        <div class="task-name">${escapeHtml(r.name)}<span class="task-hint">${escapeHtml(r.hint)}</span>${r.help ? `<span class="task-help">${escapeHtml(r.help)}</span>` : ""}</div>
         <div class="task-points">${escapeHtml(r.points)}</div>
       </li>
     `).join("");
@@ -249,7 +254,7 @@ function renderBonuses(data) {
     hint: dsk.protectionOn ? `proteção de série ligada (${dsk.protectionDays} dias)` : "use o Rewards todo dia", points: "" });
   const st = data.stampBonus;
   if (st) rows.push({ done: st.done >= st.total, ico: "🧩", name: `Selos: ${st.done}/${st.total}`,
-    hint: "cada dia completo vale um selo", points: `+${fmtN(st.points)}` });
+    hint: "peças por manter as tarefas diárias (Bing, Daily Set, Edge, app)", points: `+${fmtN(st.points)}` });
   const s = data.streaks || {};
   if (s.dailyset) rows.push({ done: s.dailyset.days >= s.dailyset.totalDays, ico: "📅", name: `Série do Daily Set: ${s.dailyset.days}/${s.dailyset.totalDays}`,
     hint: "faça as 3 atividades todo dia", points: s.dailyset.finalBonus ? `+${s.dailyset.finalBonus} no 7º` : "" });
@@ -353,6 +358,14 @@ els.taskList.addEventListener("click", async (e) => {
     if (index >= 0) await chrome.runtime.sendMessage({ type: "OPEN_DAILYSET", index, title: items[index].title });
     else await chrome.runtime.sendMessage({ type: "OPEN_DASHBOARD" });
     window.close();
+  } else if (li.dataset.task === "edgeStreak") {
+    li.classList.toggle("expanded");
+    // Abre o Edge (protocolo do Windows); o Chrome pergunta antes de abrir outro programa
+    const a = document.createElement("a");
+    a.href = "microsoft-edge:https://www.bing.com/";
+    a.click();
+  } else if (li.dataset.task === "bingApp") {
+    li.classList.toggle("expanded");
   } else if (li.dataset.task === "moreActivities") {
     const items = lastData?.moreActivities?.items || [];
     const index = items.findIndex(i => !i.complete);

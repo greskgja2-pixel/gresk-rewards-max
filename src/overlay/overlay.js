@@ -133,6 +133,8 @@
     @keyframes rmbrSpin { to { transform: rotate(360deg); } }
     .wrap.left .syncbtn, .wrap.right .syncbtn { width: 100%; }
     .panel .syncbtn { width: 100%; margin-top: 4px; }
+    .panel .edgebtn { display: flex; justify-content: center; text-decoration: none; margin-bottom: 6px;
+      background: linear-gradient(135deg, #0078d4, #00b7c3); color: #fff; }
     .sync-info.err { color: #ff8a8a; opacity: 1; }
 
     .bubble {
@@ -392,21 +394,21 @@
     }
 
     if (edge) {
-      html += chip({ id: "noop", cls: edgeDone ? "done" : "todo", color: "#00b7c3", ico: "🌐", lbl: "Navegar no Edge", val: edgeDone ? "30 min ✔" : `${edge.done}/${edge.total} min`, meter: pct(edge.done, edge.total), title: edgeDone ? `Minutos do Edge feitos hoje · série ${edge.days}/7 dias` : `Use o Edge por ${edge.total} min hoje, mexendo na página (vídeo parado quase não conta). Série ${edge.days}/7 dias. Atualiza ao sincronizar.` });
+      html += chip({ id: "p-edge", cls: edgeDone ? "done" : "todo", color: "#00b7c3", ico: "🌐", lbl: "Navegar no Edge", val: edgeDone ? "30 min ✔" : `${edge.done}/${edge.total} min`, meter: pct(edge.done, edge.total), title: "Clique para ver como fazer e abrir o Edge" });
     }
 
     if (app) {
-      html += chip({ id: "noop", cls: appDone ? "done" : "todo", color: "#0078d4", ico: "📱", lbl: "App Bing", val: appDone ? "Check-in ✔" : "Check-in", title: appDone ? `Check-in feito · série ${app.days}/7` : `Abra o app Bing no celular e faça o check-in${app.todayPoints ? ` (+${app.todayPoints} pts)` : ""} · série ${app.days}/7` });
+      html += chip({ id: "p-app", cls: appDone ? "done" : "todo", color: "#0078d4", ico: "📱", lbl: "App Bing", val: appDone ? "Check-in ✔" : "Check-in", title: "Clique para ver onde fica o check-in no celular" });
     }
 
     const dsk = data.dailyStreak, stamp = data.stampBonus;
     if (dsk || stamp) {
-      html += chip({ id: "noop", cls: "", color: "#ffd60a", ico: "🧩", lbl: dsk ? `Série diária ${dsk.days} dia${dsk.days === 1 ? "" : "s"}` : "Selos",
+      html += chip({ id: "p-streak", cls: "", color: "#ffd60a", ico: "🧩", lbl: dsk ? `Série diária ${dsk.days} dia${dsk.days === 1 ? "" : "s"}` : "Selos",
         val: stamp ? `Selos ${stamp.done}/${stamp.total}` : "–", meter: stamp ? pct(stamp.done, stamp.total) : null,
-        title: stamp ? `Complete ${stamp.total} selos para ganhar +${fmt(stamp.points)} pts. Cada dia completo vale um selo.` : "Série diária do Rewards" });
+        title: "Clique para entender a série e os selos" });
     }
 
-    html += chip({ id: "xbox", cls: xboxDone ? "done" : "todo", ico: "🎮", lbl: "Xbox Daily Play", val: xboxDone ? "Feito" : "Jogar 15 min", title: xboxDone ? "Clique para desmarcar" : "Jogou hoje no Xbox/Game Pass? Clique para marcar como feito" });
+    html += chip({ id: "p-xbox", cls: xboxDone ? "done" : "todo", ico: "🎮", lbl: "Xbox Daily Play", val: xboxDone ? "Feito" : "Jogar 15 min", title: "Clique para ver como fazer e marcar" });
 
     const claim = data.pointsToClaim;
     if (claim?.points > 0) {
@@ -437,7 +439,7 @@
     $("bar").innerHTML = html;
     applyBubblePos();
 
-    renderPanel(ds, ma);
+    renderPanel(ds, ma, { edge, edgeDone, app, appDone, xboxDone });
 
     const pending = goals.length - doneCount + (claim?.points > 0 ? 1 : 0);
     const dot = $("dot");
@@ -445,11 +447,57 @@
     dot.className = `dot${pending > 0 ? "" : " ok"}`;
   }
 
-  function renderPanel(ds, ma) {
+  // Painéis de ajuda: cada chip de missão explica o que fazer (pedido do usuário 2026-12-02)
+  function helpPanel(kind, ctx) {
+    const head = t => `<h4>${t} <button class="x" data-act="ds-close" title="Fechar">✕</button></h4>`;
+    if (kind === "edge" && ctx.edge) {
+      const e = ctx.edge;
+      return `${head("🌐 Navegar no Edge")}
+        <div class="item ${ctx.edgeDone ? "ok" : ""}"><span class="n">${ctx.edgeDone ? "✔" : "⏱"}</span>
+          <span class="t">${ctx.edgeDone ? "Feito hoje!" : `${e.done} de ${e.total} minutos hoje`}<small>${e.todayPoints ? `+${e.todayPoints} pts hoje · ` : ""}série ${e.days}/${e.totalDays || 7}${e.finalBonus ? ` (+${e.finalBonus} no 7º dia)` : ""}</small></span></div>
+        <p><b>Como fazer:</b> use o <b>Microsoft Edge</b> logado na <b>mesma conta Microsoft</b> e navegue de verdade
+        por ${e.total} min: ler, rolar, clicar, pesquisar. <b>Vídeo parado quase não conta.</b> Os minutos aparecem no Rewards com atraso.</p>
+        <p>Ao clicar abaixo, o navegador pergunta se pode abrir o Microsoft Edge: clique em <b>Abrir</b>.</p>
+        <a class="syncbtn edgebtn" href="microsoft-edge:https://www.bing.com/" data-act="open-edge">🌐 Abrir o Edge</a>
+        ${syncButton("Já usei? Sincronizar")}`;
+    }
+    if (kind === "app" && ctx.app) {
+      const a = ctx.app;
+      return `${head("📱 Check-in no app Bing")}
+        <div class="item ${ctx.appDone ? "ok" : ""}"><span class="n">${ctx.appDone ? "✔" : "!"}</span>
+          <span class="t">${ctx.appDone ? "Check-in feito hoje!" : "Check-in pendente"}<small>${a.todayPoints ? `+${a.todayPoints} pts hoje · ` : ""}série ${a.days}/${a.totalDays || 7}${a.finalBonus ? ` (+${a.finalBonus} no 7º dia)` : ""}</small></span></div>
+        <p><b>Só usar ou pesquisar no app não conta</b>: é preciso tocar no botão de check-in.</p>
+        <p>1. No celular, abra o app <b>Microsoft Bing</b> (não é o Edge) logado na mesma conta.<br>
+        2. Toque no menu <b>☰</b> ou no ícone de perfil/troféu e entre em <b>Rewards</b>.<br>
+        3. Toque no cartão <b>Check-in</b> (fica perto do Conjunto diário).</p>
+        ${syncButton("Já fiz? Sincronizar")}`;
+    }
+    if (kind === "streak") {
+      const d = data.dailyStreak, st = data.stampBonus;
+      return `${head("🧩 Série diária e selos")}
+        ${d ? `<div class="item"><span class="n">🔥</span><span class="t">Série diária: ${d.days} dia${d.days === 1 ? "" : "s"}<small>${d.protectionOn ? `proteção de série ligada (${d.protectionDays} dias)` : "proteção de série desligada"}</small></span></div>` : ""}
+        ${st ? `<div class="item ${st.done >= st.total ? "ok" : ""}"><span class="n">🧩</span><span class="t">Selos: ${st.done} de ${st.total}<small>completando todos: +${fmt(st.points)} pts</small></span></div>` : ""}
+        <p>Os selos (peças do quebra-cabeça) vêm de continuar usando os produtos da Microsoft todo dia:
+        pesquisas no Bing, Daily Set, Edge e app Bing. É só manter as tarefas diárias em dia.</p>
+        ${syncButton("Sincronizar")}`;
+    }
+    if (kind === "xbox") {
+      return `${head("🎮 Xbox Daily Play")}
+        <p>Jogue <b>qualquer jogo do Game Pass por 15 min</b> no console ou no app Xbox do PC (~10 pts).
+        A extensão <b>não consegue ler</b> isso do Rewards: depois de jogar, marque aqui.</p>
+        <button class="syncbtn" data-act="xbox">${ctx.xboxDone ? "↩ Desmarcar" : "✔ Joguei hoje – marcar como feito"}</button>`;
+    }
+    return null;
+  }
+
+  function renderPanel(ds, ma, ctx = {}) {
     const panel = $("panel");
     if (panelOpen === "more" && !ma) panelOpen = null;
+    const help = panelOpen?.startsWith("p-") ? helpPanel(panelOpen.slice(2), ctx) : undefined;
+    if (help === null) panelOpen = null;
     panel.classList.toggle("open", !!panelOpen);
     if (!panelOpen) return;
+    if (help) { panel.innerHTML = help; return; }
     if (panelOpen === "more") {
       panel.innerHTML = `
         <h4>⭐ Mais atividades <button class="x" data-act="ds-close" title="Fechar">✕</button></h4>
@@ -487,6 +535,19 @@
    */
   const XBOX_DAILY_PTS = 10;
   function xpBar(synced, sp, sMax, ds, xboxDone, ma, extras = []) {
+    // ✅ Preferência: pontos de hoje calculados no parser (mesmas fontes do Rewards). Xbox só entra se marcado.
+    const t = data?.today;
+    if (t && t.max > 0) {
+      const earned = t.earned + (xboxDone ? XBOX_DAILY_PTS : 0);
+      const max = t.max + (xboxDone ? XBOX_DAILY_PTS : 0);
+      const p = pct(earned, max);
+      const tip = t.parts.map(x => `${x.label} ${x.earned}/${x.max}`).join(" · ") + (xboxDone ? ` · Xbox ${XBOX_DAILY_PTS}` : "") + ` · Rewards: até ${t.max} pts hoje`;
+      return `<div class="xp ${p >= 100 ? "full" : ""}" title="${esc(tip)}">
+        <div class="xp-top"><span>Pontos de hoje</span><b>${p >= 100 ? "100% 🏆" : p + "%"}</b></div>
+        <div class="xp-bar"><i style="width:${p}%"></i></div>
+        <small>${earned} de ${max} pts possíveis</small>
+      </div>`;
+    }
     const sPts = synced ? Math.min(sp.current || 0, sMax) : 0;
     const dsMax = ds.pointsMax || 30;
     const dsPts = Math.min(ds.pointsEarned ?? (ds.completed || 0) * 10, dsMax);
@@ -580,6 +641,11 @@
         panelOpen = panelOpen === "ds" ? null : "ds";
         render();
         break;
+      case "p-edge": case "p-app": case "p-streak": case "p-xbox":
+        panelOpen = panelOpen === el.dataset.act ? null : el.dataset.act;
+        render();
+        break;
+      case "open-edge": break;   // o próprio link microsoft-edge: abre o Edge (o navegador pergunta antes)
       case "more":
         panelOpen = panelOpen === "more" ? null : "more";
         render();
