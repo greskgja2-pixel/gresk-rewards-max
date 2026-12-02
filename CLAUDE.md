@@ -120,6 +120,9 @@ content escuta `REQUEST_SYNC`.
   a aba do Rewards → content abre o acordeão e destaca o cartão por 15 s.
 - Popup: clicar na linha "Daily Set" faz o mesmo com o próximo cartão pendente.
 - Teste visual de Shadow DOM fechado: no HTML de teste, sobrescrever `attachShadow` para `mode:"open"` e clicar via `shadowRoot`.
+- **⭐ Mais atividades** (1.2.0): chip só aparece se `rewardsData.moreActivities.total > 0`; entra no placar (vira x/4)
+  e na barra de progresso. Painel igual ao do Daily Set; "Fazer" → `OPEN_DAILYSET {section:"more"}` → SW abre **/earn**
+  e o content destaca o cartão em `#moreactivities`. Clique num cartão dessa seção também agenda sync em 20/90/180/360 s.
 - Chips: placar HOJE (pesquisas, Daily Set, Xbox), Pesquisas (clique = começar), Daily Set (clique = dashboard),
   Série Bing, Xbox Daily Play (clique = marcar/desmarcar manual via `TOGGLE_TASK`), Reivindicar, Saldo, Nível.
 - ✅ 2026-11-30: confirmado funcionando no Chrome do usuário (example.com, posição esquerda, dados reais).
@@ -210,10 +213,27 @@ O dashboard virou app Next.js. Os dados vêm no HTML como flight data do RSC:
 | Séries | ambas | models `streak` (×3: bing, edge, bingapp) → `streak.{partner, completedDays, isCurrentDayCompleted}` | ✅ |
 | Pontos a reivindicar | /dashboard | model `pointsclaim` → `pointClaim.{points, entries[].expiryDate}` | ✅ |
 | Atividades de nível | /earn | models `levelup` (×5) → `levelUpActivity.{activity, days, daysMax, isCompleted}` | ✅ |
+| **Mais atividades** ("Continuar ganhando") | /earn | `"activityCards":[{title, description, points, isCompleted, isPromotional, isLocked, destination, offerId, hash, name, priority}]` (não é model: é prop de componente). Usamos `points > 0` e `isPromotional !== true` (5 itens em 2026-12-01, igual ao `morePromotions` da extensão oficial). DOM: `section#moreactivities` + `button[aria-expanded]` (aberto) + cartões `a[target=_blank]` com texto começando pelo título | ✅ |
 | Outros models vistos | | `coupons`, `dailystreak`, `dsebonus`, `levelbonus`, `starbonus`, `streakbonus`, `feedback` | não usados |
 | Caixa de busca do Bing | bing.com | `#sb_form_q` (**TEXTAREA**, `name="q"`), form `#sb_form` → `/search` | ✅ |
 | Envio da busca | bing.com | `form.requestSubmit()` → URL `form=QBLH&pq=...&cvid=...` (igual busca manual) | ✅ |
 | ~~`/api/getuserinfo?type=1`~~ | | **morto**: responde redirect (`opaqueredirect`) → `fetch` dá "Failed to fetch" | ❌ |
+
+#### Painel da extensão oficial (`panelflyout`) ✅ 2026-12-01 (investigado com REA + Claude in Chrome)
+- Extensão oficial "Microsoft Bing Search with Rewards" (id `fbgcedjacmlbgleddnoacbnijgmiolem`, v2.23) **não monta
+  a lista de tarefas**: o clique no ícone injeta um iframe com `https://www.bing.com/rewards/panelflyout?partnerId=BrowserExtensions`.
+  Toda a lista vem pronta do servidor do Bing. (Ela também cita `bing.com/msrewards/api/v1/getuserinfo`, que é o
+  endpoint morto do erro 12, e endpoints de notificação `bing.com/BrowserExtension/Rewards/GetNotification`.)
+- A página `panelflyout` traz **`window.flyoutViewModel`** (JSON no HTML, ~680 KB) → `flyoutResult`:
+  - `dailySetPromotions` = `{ "MM/DD/YYYY": [3 itens] }` com **hoje e os próximos 2 dias**.
+  - **`morePromotions`** = "Mais atividades" (ex.: Quebra-cabeça 5 pts, Origami 10, Citação do dia 5, Você sabe a
+    resposta? 5). ✅ A nossa extensão lê a MESMA lista pelo `/earn` (`activityCards`, ver tabela) — não precisa do panelflyout.
+  - Item: `title, description, promotionType ("urlreward"), activityType ("bingredirect"), pointProgress,
+    pointProgressMax, complete, offerId, hash, destinationUrl, isHidden, isLocked...`. Itens com `pointProgressMax 0` = sem pontos (propaganda).
+  - `userStatus.availablePoints`, `userStatus.counters.{PCSearch[], ActivityAndQuiz[], DailyPoint[]}` (PCSearch 15/15).
+  - Também: `streakPromotion`, `levelInfoPromotion`, `userGoal`, `suggestedSearches`.
+- ❌ `fetch` do panelflyout a partir do rewards.bing.com → "Failed to fetch" (CORS). Só daria pelo SW. Não foi preciso.
+- ⚠️ A ferramenta Claude in Chrome bloqueia saídas com chaves/valores em Base64/JWT: resumir campos, não despejar o objeto.
 
 Nomes na interface pt-BR do dashboard (para orientar o usuário): Daily Set = seção **"Definido diariamente"**
 (acordeão fechado por padrão!); "Seu progresso", "Sua atividade", "Resgates em destaque", "Conquistas";
@@ -336,9 +356,17 @@ Regras derivadas:
 
 ## 9. Skills do projeto
 
-| Skill | Caminho | Para quê |
+| Skill / ferramenta | Caminho | Para quê |
 |---|---|---|
-| (nenhuma ainda) | | |
+| **REA – Reverse Engineer Anything** (MCP, 274 ferramentas) + skill `reverse-engineer-anything` | `.mcp.json` (projeto) + `.claude/skills/` — **ambos no .gitignore** | engenharia reversa de apps/sites/binários (ex.: entender o JS do dashboard do Rewards) |
+
+REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
+- Pacote `rea-agents@7.0.0` em `C:/Users/gresk/tools/rea` (fora do projeto; sem scripts de instalação).
+- Exige Node ≥ 24.22.1; o do sistema é 24.20.0 → **Node portátil 24.23.0** em `C:/Users/gresk/tools/node24`
+  (zip oficial do nodejs.org, SHA256 conferido). Node do sistema **não** foi alterado.
+- Registro só neste projeto via `.mcp.json` (o app pede aprovação ao abrir sessão nova). Teste: `initialize` → rea 7.0.0, `tools/list` → 274.
+- Não há CLI `claude` no PATH do Windows (app desktop) → registro por arquivo, não por `claude mcp add`.
+- Atualizar: `npm install rea-agents@<versão>` em `C:/Users/gresk/tools/rea` (e conferir o requisito de Node).
 
 ## 10. Decisões tomadas
 
@@ -389,3 +417,6 @@ Regras derivadas:
 - 2026-12-01 (14): "pisca e some" → escondida-hoje de novo; ✕ removido, sem piscar. Publicado como **1.1.2**.
 - 2026-12-01 (15): rodapé do popup mostra status da versão e verifica no clique. Publicado como **1.1.3**.
 - 2026-12-01 (16): botões YouTube/Instagram/Doar na barra. Publicado como **1.1.4**.
+- 2026-12-01 (17): REA na extensão oficial do Rewards → ela só mostra o iframe `panelflyout` do Bing. Descoberto
+  "Mais atividades" (`activityCards` no /earn). Implementado na barra e no popup; parser testado no /earn real
+  (5 itens, 10/35 pts) e barra testada no Edge headless. Publicado como **1.2.0**. Edge 30 min: vídeo parado não conta (40 min de YouTube = só +5 min); simular uso foi descartado.

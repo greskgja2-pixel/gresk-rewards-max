@@ -33,6 +33,7 @@ function getDefaultData() {
     dailyGoal: 50,
     searchProgress: { current: 0, max: 0 },
     dailySet: { completed: 0, total: 0, pointsEarned: 0, pointsMax: 0 },
+    moreActivities: null,        // { completed, total, pointsEarned, pointsMax, items[] } "Continuar ganhando" do /earn
     tasks: emptyTasks(),
     streak: 0,
     currentDay: todayString(),   // dia a que pointsToday/tasks se referem
@@ -110,6 +111,7 @@ export async function resetDailyTasksIfNeeded() {
     pointsToday: 0,
     searchProgress: { current: 0, max: data.searchProgress?.max || 0 },
     dailySet: { completed: 0, total: 0, pointsEarned: 0, pointsMax: 0 },
+    moreActivities: null,
     tasks: emptyTasks(),
     streak: streakAlive ? data.streak : 0,
     currentDay: today,
@@ -159,6 +161,8 @@ export async function applyDashboardSnapshot(snapshot) {
     levelUp: snapshot.levelUp || [],
     searchProgress: snapshot.searchProgress,
     dailySet: snapshot.dailySet,
+    // /earn pode falhar sozinho: aí mantém o último valor (se for do mesmo dia; a virada zera)
+    moreActivities: snapshot.moreActivities ?? data.moreActivities ?? null,
     tasks,
     lastSync: new Date().toISOString(),
     syncError: null,

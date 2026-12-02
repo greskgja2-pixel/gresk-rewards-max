@@ -1,9 +1,10 @@
 {
-  "version": "1.1.4",
-  "releasedAt": "2026-12-01",
+  "version": "1.2.0",
+  "releasedAt": "2026-12-02",
   "notes": [
-    "Botões do YouTube, Instagram e Doar (Pix) também na barra das páginas",
-    "Ficam ao lado do botão de configurações ⚙️"
+    "Novo: ⭐ Mais atividades – as tarefas extras do Rewards (\"Continuar ganhando\") agora aparecem na barra e no popup",
+    "Clique em Fazer: a extensão abre a página Ganhar com o cartão destacado para você clicar",
+    "O placar e o progresso do dia passam a contar essas atividades extras"
   ],
   "download": "https://github.com/greskgja2-pixel/gresk-rewards-max/archive/refs/heads/main.zip"
 }

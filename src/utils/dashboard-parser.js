@@ -46,7 +46,7 @@ export function extractFlight(html) {
   return parts.join("");
 }
 
-/** Lê o objeto JSON que começa em `start` (contando chaves, respeitando strings). */
+/** Lê o objeto/array JSON que começa em `start` (contando chaves/colchetes, respeitando strings). */
 function objectAt(text, start) {
   let depth = 0, inStr = false, esc = false;
   for (let j = start; j < text.length; j++) {
@@ -58,8 +58,8 @@ function objectAt(text, start) {
       continue;
     }
     if (c === '"') inStr = true;
-    else if (c === "{") depth++;
-    else if (c === "}") {
+    else if (c === "{" || c === "[") depth++;
+    else if (c === "}" || c === "]") {
       depth--;
       if (depth === 0) return text.slice(start, j + 1);
     }
@@ -82,6 +82,35 @@ export function findModels(flight, type) {
     i = flight.indexOf(marker, i + marker.length);
   }
   return out;
+}
+
+/**
+ * "Continuar ganhando" (Mais atividades) do /earn: `"activityCards":[{title, points, isCompleted, ...}]`.
+ * ✅ 2026-12-01: é a mesma lista que a extensão oficial mostra (morePromotions do panelflyout).
+ * Só entram cartões que dão pontos e não são propaganda (`isPromotional: true` = banners, ex. Image Creator).
+ */
+export function parseMoreActivities(flight) {
+  const marker = '"activityCards":';
+  const i = (flight || "").indexOf(marker);
+  if (i < 0) return null;
+  let cards;
+  try { cards = JSON.parse(objectAt(flight, i + marker.length)); } catch { return null; }
+  if (!Array.isArray(cards)) return null;
+  const items = cards
+    .filter(c => c && num(c.points) > 0 && undef(c.isPromotional) !== true && undef(c.isLocked) !== true)
+    .map(c => ({
+      title: String(c.title || ""),
+      description: String(undef(c.description) || ""),
+      points: num(c.points),
+      complete: c.isCompleted === true
+    }));
+  return {
+    completed: items.filter(i => i.complete).length,
+    total: items.length,
+    pointsEarned: items.filter(i => i.complete).reduce((a, i) => a + i.points, 0),
+    pointsMax: items.reduce((a, i) => a + i.points, 0),
+    items
+  };
 }
 
 /** Lista os tipos de model presentes (para debug / aprender mudanças da Microsoft). */
@@ -215,13 +244,18 @@ export function parseRewards(flights, dateKey) {
       inProgress: a.isInProgress === true
     }));
 
+  // Mais atividades ("Continuar ganhando", página /earn)
+  const moreActivities = earn ? parseMoreActivities(earn) : null;
+  if (earn && !moreActivities) warnings.push("activityCards (Continuar ganhando) não encontrado");
+
   return {
     ok: true,
     warnings,
     shape,
     snapshot: {
       availablePoints, pointsToday, level, levelRaw: levelNum != null ? `nível ${levelNum}` : null,
-      dayEndsAt, levelProgress, levelTarget, pointsPerSearch, searchProgress, dailySet, streaks, pointsToClaim, levelUp
+      dayEndsAt, levelProgress, levelTarget, pointsPerSearch, searchProgress, dailySet, streaks, pointsToClaim, levelUp,
+      moreActivities
     }
   };
 }

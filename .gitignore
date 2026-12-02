@@ -3,3 +3,7 @@ node_modules/
 .claude/settings.local.json
 .DS_Store
 Thumbs.db
+
+# Ferramentas locais do desenvolvedor (REA etc.) — não vão para o GitHub nem para o zip dos usuários
+.mcp.json
+.claude/

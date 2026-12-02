@@ -262,7 +262,7 @@
     </div>`;
   const $ = id => root.getElementById(id);
 
-  let data = null, settings = {}, session = null, collapsed = false, hiddenToday = false, panelOpen = false, update = null;
+  let data = null, settings = {}, session = null, collapsed = false, hiddenToday = false, panelOpen = null, update = null;
   let creator = {}; // { youtube, instagram, donate } – booleans publicados pelo SW
 
   const YT_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M9.5 7.8v8.4l7-4.2z"/></svg>`;
@@ -350,15 +350,18 @@
     const bing = data.streaks?.bing;
     const xboxDone = data.tasks?.xboxDaily === true;
     const running = session?.status === "running";
+    // Mais atividades ("Continuar ganhando" do /earn): só entra no placar se o Rewards listou alguma
+    const ma = data.moreActivities?.total > 0 ? data.moreActivities : null;
+    const maDone = !!ma && ma.completed >= ma.total;
 
     // Placar: tarefas do dia que contam
-    const goals = [sDone, dsDone, xboxDone];
+    const goals = ma ? [sDone, dsDone, maDone, xboxDone] : [sDone, dsDone, xboxDone];
     const doneCount = goals.filter(Boolean).length;
 
     let html = `
       <div class="logo">${joystickSvg("rmbrPadBar")}<span class="brand"><span class="w">Rewards</span><span class="maxcol"><span class="max">Max</span><span class="gresk">Gresk</span></span></span></div>
       <div class="score" title="Tarefas do dia concluídas"><small>HOJE</small><b>${doneCount}/${goals.length}</b></div>
-      ${xpBar(synced, sp, sMax, ds, xboxDone)}`;
+      ${xpBar(synced, sp, sMax, ds, xboxDone, ma)}`;
 
     if (update?.available) {
       html += chip({ id: "update", cls: "alert", color: "#ff3cac", ico: "🚀", lbl: "Nova versão", val: `Atualizar p/ ${update.latest}`, title: "Clique para ver como atualizar a extensão" });
@@ -373,6 +376,10 @@
       : chip({ id: "search", cls: sDone ? "done" : "todo", ico: "🔎", lbl: "Pesquisas", val: synced ? `${sp.current}/${sMax}` : `?/${sMax}`, meter: pct(sp.current, sMax), title: sDone ? "Pesquisas de hoje completas" : "Clique para fazer as pesquisas" });
 
     html += chip({ id: "dailyset", cls: dsDone ? "done" : "todo", ico: "📅", lbl: "Daily Set", val: ds.total ? `${ds.completed}/${ds.total}` : "–", meter: pct(ds.completed, ds.total), title: "Clique para ver as 3 atividades de hoje" });
+
+    if (ma) {
+      html += chip({ id: "more", cls: maDone ? "done" : "todo", color: "#00e5ff", ico: "⭐", lbl: "Mais atividades", val: `${ma.completed}/${ma.total}`, meter: pct(ma.completed, ma.total), title: `Atividades extras do Rewards: ${ma.pointsEarned}/${ma.pointsMax} pts. Clique para ver a lista` });
+    }
 
     if (bing) {
       html += chip({ id: "streak", cls: bing.todayDone ? "done" : "todo", color: "#ff8a00", ico: "🔥", lbl: "Série Bing", val: `${bing.days}/7 dias`, title: "Pesquise no Bing todo dia para manter a série" });
@@ -409,7 +416,7 @@
     $("bar").innerHTML = html;
     applyBubblePos();
 
-    renderPanel(ds);
+    renderPanel(ds, ma);
 
     const pending = goals.length - doneCount + (claim?.points > 0 ? 1 : 0);
     const dot = $("dot");
@@ -417,10 +424,25 @@
     dot.className = `dot${pending > 0 ? "" : " ok"}`;
   }
 
-  function renderPanel(ds) {
+  function renderPanel(ds, ma) {
     const panel = $("panel");
-    panel.classList.toggle("open", panelOpen);
+    if (panelOpen === "more" && !ma) panelOpen = null;
+    panel.classList.toggle("open", !!panelOpen);
     if (!panelOpen) return;
+    if (panelOpen === "more") {
+      panel.innerHTML = `
+        <h4>⭐ Mais atividades <button class="x" data-act="ds-close" title="Fechar">✕</button></h4>
+        <p>Atividades extras do Rewards ("Continuar ganhando"). Clique em <b>Fazer</b>: abro a página Ganhar
+        com o cartão destacado. Clique nele lá e faça a atividade (é o clique no Rewards que conta).</p>
+        ${ma.items.map((it, i) => `
+          <div class="item ${it.complete ? "ok" : ""}">
+            <span class="n">${it.complete ? "✔" : i + 1}</span>
+            <span class="t">${esc(it.title)}<small>${it.points} pontos</small></span>
+            <button class="go" data-act="ma-item" data-index="${i}">${it.complete ? "Feito" : "Fazer ▶"}</button>
+          </div>`).join("")}
+        ${syncButton("Já fiz? Sincronizar")}`;
+      return;
+    }
     const items = ds.items || [];
     const list = items.length
       ? items.map((it, i) => `
@@ -439,18 +461,20 @@
   }
 
   /**
-   * Progresso do dia em pontos: pesquisas + Daily Set + Xbox Daily Play (estimado em 10 pts, marcado à mão).
-   * Só conta o que a extensão acompanha — não inclui bônus avulsos.
+   * Progresso do dia em pontos: pesquisas + Daily Set + Mais atividades + Xbox Daily Play
+   * (Xbox estimado em 10 pts, marcado à mão). Só conta o que a extensão acompanha — não inclui bônus avulsos.
    */
   const XBOX_DAILY_PTS = 10;
-  function xpBar(synced, sp, sMax, ds, xboxDone) {
+  function xpBar(synced, sp, sMax, ds, xboxDone, ma) {
     const sPts = synced ? Math.min(sp.current || 0, sMax) : 0;
     const dsMax = ds.pointsMax || 30;
     const dsPts = Math.min(ds.pointsEarned ?? (ds.completed || 0) * 10, dsMax);
-    const earned = sPts + dsPts + (xboxDone ? XBOX_DAILY_PTS : 0);
-    const max = sMax + dsMax + XBOX_DAILY_PTS;
+    const maMax = ma?.pointsMax || 0;
+    const maPts = Math.min(ma?.pointsEarned || 0, maMax);
+    const earned = sPts + dsPts + maPts + (xboxDone ? XBOX_DAILY_PTS : 0);
+    const max = sMax + dsMax + maMax + XBOX_DAILY_PTS;
     const p = pct(earned, max);
-    const tip = `Pesquisas ${sPts}/${sMax} · Daily Set ${dsPts}/${dsMax} · Xbox ${xboxDone ? XBOX_DAILY_PTS : 0}/${XBOX_DAILY_PTS}`;
+    const tip = `Pesquisas ${sPts}/${sMax} · Daily Set ${dsPts}/${dsMax}${ma ? ` · Mais atividades ${maPts}/${maMax}` : ""} · Xbox ${xboxDone ? XBOX_DAILY_PTS : 0}/${XBOX_DAILY_PTS}`;
     return `<div class="xp ${p >= 100 ? "full" : ""}" title="${esc(tip)}">
       <div class="xp-top"><span>Progresso do dia</span><b>${p >= 100 ? "100% 🏆" : p + "%"}</b></div>
       <div class="xp-bar"><i style="width:${p}%"></i></div>
@@ -521,16 +545,25 @@
     switch (el.dataset.act) {
       case "search": send({ type: "START_SEARCHES" }); break;
       case "dailyset":
-        panelOpen = !panelOpen;
+        panelOpen = panelOpen === "ds" ? null : "ds";
+        render();
+        break;
+      case "more":
+        panelOpen = panelOpen === "more" ? null : "more";
         render();
         break;
       case "ds-close":
-        panelOpen = false;
+        panelOpen = null;
         render();
         break;
       case "ds-item": {
         const it = data?.dailySet?.items?.[Number(el.dataset.index)];
         if (it && !it.complete) send({ type: "OPEN_DAILYSET", index: Number(el.dataset.index), title: it.title });
+        break;
+      }
+      case "ma-item": {
+        const it = data?.moreActivities?.items?.[Number(el.dataset.index)];
+        if (it && !it.complete) send({ type: "OPEN_DAILYSET", section: "more", index: Number(el.dataset.index), title: it.title });
         break;
       }
       case "claim": send({ type: "OPEN_DASHBOARD" }); break;

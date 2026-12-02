@@ -130,14 +130,44 @@
     return false;
   }
 
+  // ✅ 2026-12-01: Mais atividades = <section id="moreactivities"> no /earn ("Continuar ganhando"),
+  // com um botão aria-expanded (acordeão, aberto por padrão) e cartões <a target=_blank>.
+  async function focusMoreActivityCard(title) {
+    const t = title.trim().toLowerCase();
+    for (let tries = 0; tries < 20; tries++) {
+      const sec = document.getElementById("moreactivities");
+      if (sec) {
+        const toggle = sec.querySelector("button[aria-expanded]");
+        if (toggle && toggle.getAttribute("aria-expanded") === "false") {
+          toggle.click();
+          await sleepMs(700);
+        }
+        const card = [...sec.querySelectorAll("a[href]")].find(a => (a.textContent || "").trim().toLowerCase().startsWith(t));
+        if (card) {
+          card.scrollIntoView({ behavior: "smooth", block: "center" });
+          card.classList.add("rewards-max-br-highlight");
+          setTimeout(() => card.classList.remove("rewards-max-br-highlight"), 15000);
+          return true;
+        }
+      }
+      await sleepMs(500);
+    }
+    log("Não achei o cartão de Mais atividades:", title);
+    return false;
+  }
+
   async function checkDailySetFocus() {
     let focus;
     try {
       focus = (await chrome.storage.session.get("dailySetFocus")).dailySetFocus;
     } catch { return; }
     if (!focus || Date.now() - focus.at > 2 * 60 * 1000) return;
+    // Só age na página certa (a aba pode estar no /dashboard enquanto o SW a leva para o /earn)
+    const wantsEarn = focus.section === "more";
+    if (wantsEarn !== location.pathname.startsWith("/earn")) return;
     await chrome.storage.session.remove("dailySetFocus");
-    await focusDailySetCard(focus.title);
+    if (wantsEarn) await focusMoreActivityCard(focus.title);
+    else await focusDailySetCard(focus.title);
   }
 
   const sleepMs = ms => new Promise(r => setTimeout(r, ms));
@@ -151,10 +181,14 @@
     // Depois que o usuário clica num cartão do Daily Set, sincroniza algumas vezes:
     // quiz só conta quando termina de responder (pode levar minutos) — 20/90 s não bastava.
     document.addEventListener("click", (e) => {
-      const a = e.target.closest?.("a[href*='bing.com/search']");
-      if (!a || !/DailySet|dset|ML2X/i.test(a.href)) return;
+      const a = e.target.closest?.("a[href]");
+      if (!a) return;
+      const isDailySet = /bing\.com\/search/.test(a.href) && /DailySet|dset|ML2X/i.test(a.href);
+      const isMore = !!a.closest("#moreactivities");
+      if (!isDailySet && !isMore) return;
+      const what = isMore ? "Mais atividades" : "Daily Set";
       for (const s of [20, 90, 180, 360]) {
-        setTimeout(() => syncDashboard(`${s}s depois do clique no Daily Set`), s * 1000);
+        setTimeout(() => syncDashboard(`${s}s depois do clique em ${what}`), s * 1000);
       }
     }, true);
 

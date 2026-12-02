@@ -399,14 +399,17 @@ const handlers = {
   async OPEN_DAILYSET(message) {
     // O content script do Rewards lê isto, abre "Definido diariamente" e destaca o cartão.
     // Usamos storage.session (e não #hash na URL) para não deixar rastro visível para a página.
-    await chrome.storage.session.set({ dailySetFocus: { index: message.index, title: message.title, at: Date.now() } });
+    // section "more" = Mais atividades ("Continuar ganhando"), que ficam na página /earn.
+    const section = message.section === "more" ? "more" : "dailyset";
+    const page = section === "more" ? "earn" : "dashboard";
+    await chrome.storage.session.set({ dailySetFocus: { index: message.index, title: message.title, section, at: Date.now() } });
     const [tab] = await chrome.tabs.query({ url: ["https://rewards.bing.com/*"] });
     if (tab) {
       await chrome.tabs.update(tab.id, { active: true });
       await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
-      if (!/\/dashboard/.test(tab.url || "")) await chrome.tabs.update(tab.id, { url: URLS.REWARDS_DASHBOARD + "dashboard" });
+      if (!new RegExp(`/${page}`).test(tab.url || "")) await chrome.tabs.update(tab.id, { url: URLS.REWARDS_DASHBOARD + page });
     } else {
-      await chrome.tabs.create({ url: URLS.REWARDS_DASHBOARD + "dashboard", active: true });
+      await chrome.tabs.create({ url: URLS.REWARDS_DASHBOARD + page, active: true });
     }
     return { success: true };
   },

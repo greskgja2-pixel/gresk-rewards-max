@@ -174,6 +174,10 @@ function renderTasks(data) {
   const sDone = synced && sp.current >= searchMax;
   const dsDone = ds.total > 0 && ds.completed >= ds.total;
   const xboxDone = tasks[TASK_KEYS.XBOX_DAILY] === true;
+  // Mais atividades ("Continuar ganhando" do /earn) — só aparece se o Rewards listou alguma
+  const ma = data.moreActivities?.total > 0 ? data.moreActivities : null;
+  const maDone = !!ma && ma.completed >= ma.total;
+  const maNext = ma?.items.find(i => !i.complete);
 
   const rows = [
     {
@@ -186,6 +190,11 @@ function renderTasks(data) {
       hint: ds.total ? `${ds.completed}/${ds.total} atividades${dsDone ? "" : " – clique para fazer"}` : "sincronize para ver",
       points: ds.pointsMax ? `${ds.pointsMax} pts` : "30 pts"
     },
+    ...(ma ? [{
+      key: "moreActivities", done: maDone, name: "⭐ Mais atividades",
+      hint: maDone ? `${ma.completed}/${ma.total} feitas` : `${ma.completed}/${ma.total} – próxima: ${maNext?.title || ""}`,
+      points: `${ma.pointsEarned}/${ma.pointsMax} pts`
+    }] : []),
     ...(bing ? [{
       key: "bingStreak", cls: "streak", done: bing.todayDone, name: "🔥 Série Bing",
       hint: `${bing.days}/7 dias seguidos${bing.todayDone ? " – hoje garantido" : " – faça 1 pesquisa hoje"}`,
@@ -198,8 +207,8 @@ function renderTasks(data) {
     }
   ];
 
-  // Placar = mesmo da barra: pesquisas + Daily Set + Xbox
-  const goals = [sDone, dsDone, xboxDone];
+  // Placar = mesmo da barra: pesquisas + Daily Set (+ Mais atividades) + Xbox
+  const goals = ma ? [sDone, dsDone, maDone, xboxDone] : [sDone, dsDone, xboxDone];
   els.taskScore.textContent = `${goals.filter(Boolean).length}/${goals.length}`;
 
   els.taskList.innerHTML = rows.map(r => `
@@ -287,6 +296,12 @@ els.taskList.addEventListener("click", async (e) => {
     const items = lastData?.dailySet?.items || [];
     const index = items.findIndex(i => !i.complete);
     if (index >= 0) await chrome.runtime.sendMessage({ type: "OPEN_DAILYSET", index, title: items[index].title });
+    else await chrome.runtime.sendMessage({ type: "OPEN_DASHBOARD" });
+    window.close();
+  } else if (li.dataset.task === "moreActivities") {
+    const items = lastData?.moreActivities?.items || [];
+    const index = items.findIndex(i => !i.complete);
+    if (index >= 0) await chrome.runtime.sendMessage({ type: "OPEN_DAILYSET", section: "more", index, title: items[index].title });
     else await chrome.runtime.sendMessage({ type: "OPEN_DASHBOARD" });
     window.close();
   } else if (li.dataset.task === TASK_KEYS.SEARCHES || li.dataset.task === "bingStreak") {
