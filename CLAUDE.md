@@ -128,7 +128,7 @@ content escuta `REQUEST_SYNC`.
   = minutos, `activitiesLabel:"Minutes_ProgressLabel"`). Só aparece se `enabled` e `total > 0`; entra no placar. Sem clique
   (a extensão roda no Chrome; os minutos são medidos pelo próprio Edge). ✅ 2026-12-02: 40 min de YouTube parado = +5 min;
   **simular uso foi descartado** (não gera input confiável e é risco de ban).
-- **📱 App Bing** e **🧩 Série diária/Selos** (1.3.0): check-in do app (`streaks.bingapp`, entra no placar; feito no celular)
+- **📱 App Bing** e **🧩 Série diária/Selos** (1.3.0): uso do app no celular (`streaks.bingapp`, label `CheckIn_ProgressLabel`, mas na prática conta abrir notícias no app; entra no placar)
   e chip informativo com `dailyStreak.days` + `stampBonus` (selos x/12 → +1000). Barra de progresso soma os pontos do dia
   de Edge e app (`todayPoints`). Popup ganhou a seção **"Séries e bônus do mês"** (série diária, selos, séries de 7 dias
   com bônus final, Bing Star, bônus de nível, buscador padrão x/14).
@@ -385,7 +385,11 @@ Encontrados no esqueleto inicial (2026-11-30) — todos **corrigidos** na etapa 
     Corrigido (1.3.1): `today` calculado no parser + "Máx. hoje". ⚠️ Não achei o texto "até 75 pontos" no /dashboard, /earn
     nem no panelflyout — perguntar ao usuário onde aparece para conferir se a soma bate.
 27. "O card do app Bing não reconheceu que usei o Bing no celular": o Rewards real dizia `bingapp 0/1, isCurrentDayCompleted:false`.
-    Usar/pesquisar no app não conta; precisa tocar no **check-in**. A extensão estava certa → explicar no painel de ajuda.
+    ❌ Eu (Claude) chutei que precisava tocar num "check-in" (a partir de fóruns): **o usuário confirmou que NÃO existe botão de
+    check-in no app** e que **abrir notícias no app Microsoft Bing marcou como feito** (no app). Às 00:49 o dashboard do PC ainda
+    mostrava 0/1 → há **atraso** entre o app e o Rewards do PC. Ajuda corrigida (1.3.2): "use o app (notícias/pesquisa), o PC pode
+    demorar, faça antes da 01:00". **Regra: não escrever passo a passo de app/tela que eu não vi; perguntar ao usuário.**
+    ⚠️ Pendente: confirmar se o PC atualiza depois (e quanto tempo leva).
 
 Regras derivadas:
 - Mudou o manifest? Conferir que todo arquivo/pasta citado existe.
@@ -465,3 +469,4 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
   barra e no popup; skill `ler-dados-rewards`. Publicado como **1.3.0** (inclui as correções da 1.2.2).
 - 2026-12-02 (21): painéis de ajuda nos chips (Edge abre o Edge), pontos de hoje corrigidos (totalPoints era do mês),
   app Bing explicado (precisa do check-in). Versão 1.3.1 preparada.
+- 2026-12-02 (22): usuário corrigiu: app Bing não tem botão de check-in, abrir notícias conta. Ajuda corrigida; versão 1.3.2 preparada.

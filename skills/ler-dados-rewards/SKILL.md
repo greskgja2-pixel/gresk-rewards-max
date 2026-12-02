@@ -55,5 +55,6 @@ e ler com o mesmo `objectAt` (ele aceita `{` e `[`).
   Gere o HTML de teste do popup a partir do `popup.html` **atual** (um teste velho deu "Falha ao falar com a extensão" por falta de elemento novo).
 - Só mostrar como tarefa o que conseguimos ler do Rewards (erro 19).
 - Usuário diz que fez e a extensão não marcou? Primeiro ler o model no Rewards real: se lá também está pendente, o problema
-  não é nosso (ex.: app Bing exige tocar no check-in, erro 27) → explicar no painel de ajuda.
+  não é nosso → explicar no painel de ajuda. Mas **não invente o passo a passo** de telas que você não viu (erro 27:
+  o "check-in" do app Bing não existe; o que conta é usar o app). Pergunte ao usuário. O app pode demorar a refletir no PC.
 - Desconfie do nome do campo: `totalPoints` parecia "de hoje" e era do mês (erro 26). Compare com o que o usuário vê.

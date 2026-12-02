@@ -398,7 +398,7 @@
     }
 
     if (app) {
-      html += chip({ id: "p-app", cls: appDone ? "done" : "todo", color: "#0078d4", ico: "📱", lbl: "App Bing", val: appDone ? "Check-in ✔" : "Check-in", title: "Clique para ver onde fica o check-in no celular" });
+      html += chip({ id: "p-app", cls: appDone ? "done" : "todo", color: "#0078d4", ico: "📱", lbl: "App Bing", val: appDone ? "Feito ✔" : "Usar no celular", title: "Clique para ver como fazer" });
     }
 
     const dsk = data.dailyStreak, stamp = data.stampBonus;
@@ -463,13 +463,14 @@
     }
     if (kind === "app" && ctx.app) {
       const a = ctx.app;
-      return `${head("📱 Check-in no app Bing")}
+      return `${head("📱 Usar o app Bing")}
         <div class="item ${ctx.appDone ? "ok" : ""}"><span class="n">${ctx.appDone ? "✔" : "!"}</span>
-          <span class="t">${ctx.appDone ? "Check-in feito hoje!" : "Check-in pendente"}<small>${a.todayPoints ? `+${a.todayPoints} pts hoje · ` : ""}série ${a.days}/${a.totalDays || 7}${a.finalBonus ? ` (+${a.finalBonus} no 7º dia)` : ""}</small></span></div>
-        <p><b>Só usar ou pesquisar no app não conta</b>: é preciso tocar no botão de check-in.</p>
-        <p>1. No celular, abra o app <b>Microsoft Bing</b> (não é o Edge) logado na mesma conta.<br>
-        2. Toque no menu <b>☰</b> ou no ícone de perfil/troféu e entre em <b>Rewards</b>.<br>
-        3. Toque no cartão <b>Check-in</b> (fica perto do Conjunto diário).</p>
+          <span class="t">${ctx.appDone ? "Feito hoje!" : "Pendente hoje"}<small>${a.todayPoints ? `+${a.todayPoints} pts hoje · ` : ""}série ${a.days}/${a.totalDays || 7}${a.finalBonus ? ` (+${a.finalBonus} no 7º dia)` : ""}</small></span></div>
+        <p><b>Não tem botão de check-in</b>: o que conta é <b>usar o app</b>.</p>
+        <p>1. No celular, abra o app <b>Microsoft Bing</b> (não é o Edge) logado na <b>mesma conta</b> do Rewards.<br>
+        2. Abra algumas <b>notícias</b> ou faça uma pesquisa por ali.<br>
+        3. Pronto. O Rewards do PC pode <b>demorar</b> para mostrar como feito; sincronize mais tarde.</p>
+        <p>⚠️ Faça antes da 01:00 (horário de Brasília), quando o dia do Rewards vira.</p>
         ${syncButton("Já fiz? Sincronizar")}`;
     }
     if (kind === "streak") {

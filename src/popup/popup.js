@@ -218,9 +218,9 @@ function renderTasks(data) {
       points: edge.todayPoints ? `+${edge.todayPoints} pts` : `série ${edge.days}/7`
     }] : []),
     ...(app ? [{
-      key: "bingApp", done: appDone, name: "📱 Check-in no app Bing",
-      hint: appDone ? `feito hoje – série ${app.days}/7 dias` : `pendente no celular – clique para ver como · série ${app.days}/7`,
-      help: "Só usar o app não conta: no app Microsoft Bing (logado na mesma conta), toque no menu ☰ ou no perfil → Rewards → cartão Check-in.",
+      key: "bingApp", done: appDone, name: "📱 Usar o app Bing",
+      hint: appDone ? `feito hoje – série ${app.days}/7 dias` : `pendente – clique para ver como · série ${app.days}/7`,
+      help: "Não tem botão de check-in: abra o app Microsoft Bing no celular (mesma conta) e leia algumas notícias ou pesquise. O PC pode demorar para mostrar como feito. Faça antes da 01:00.",
       points: app.todayPoints ? `+${app.todayPoints} pts` : "celular"
     }] : []),
     {
@@ -261,7 +261,7 @@ function renderBonuses(data) {
   if (s.edge?.enabled) rows.push({ done: false, ico: "🌐", name: `Série do Edge: ${s.edge.days}/${s.edge.totalDays}`,
     hint: "30 min de Edge por dia", points: s.edge.finalBonus ? `+${s.edge.finalBonus} no 7º` : "" });
   if (s.bingapp?.enabled) rows.push({ done: false, ico: "📱", name: `Série do app Bing: ${s.bingapp.days}/${s.bingapp.totalDays}`,
-    hint: "check-in no app todo dia", points: s.bingapp.finalBonus ? `+${s.bingapp.finalBonus} no 7º` : "" });
+    hint: "usar o app Bing no celular todo dia", points: s.bingapp.finalBonus ? `+${s.bingapp.finalBonus} no 7º` : "" });
   for (const b of data.monthlyBonuses || []) {
     // ⚠️ `state` é do pagamento do MÊS PASSADO (igual ao ✓ / "Pendente" do dashboard), não deste mês
     const done = b.state === "complete";
