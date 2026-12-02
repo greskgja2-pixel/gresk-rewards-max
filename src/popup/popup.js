@@ -178,6 +178,9 @@ function renderTasks(data) {
   const ma = data.moreActivities?.total > 0 ? data.moreActivities : null;
   const maDone = !!ma && ma.completed >= ma.total;
   const maNext = ma?.items.find(i => !i.complete);
+  // Série do Edge (minutos navegando no Edge) — só se o Rewards oferecer para esta conta
+  const edge = data.streaks?.edge?.enabled && data.streaks.edge.total > 0 ? data.streaks.edge : null;
+  const edgeDone = !!edge && (edge.todayDone || edge.done >= edge.total);
 
   const rows = [
     {
@@ -200,6 +203,11 @@ function renderTasks(data) {
       hint: `${bing.days}/7 dias seguidos${bing.todayDone ? " – hoje garantido" : " – faça 1 pesquisa hoje"}`,
       points: "+100 no 7º dia"
     }] : []),
+    ...(edge ? [{
+      key: "edgeStreak", done: edgeDone, name: "🌐 Navegar no Edge",
+      hint: edgeDone ? `feito hoje – série ${edge.days}/7 dias` : `${edge.done}/${edge.total} min – use o Edge mexendo na página (vídeo parado não conta)`,
+      points: `série ${edge.days}/7`
+    }] : []),
     {
       key: TASK_KEYS.XBOX_DAILY, done: xboxDone, name: "🎮 Xbox Daily Play",
       hint: xboxDone ? "marcado como feito – clique para desmarcar" : "jogue ~15 min e clique para marcar",
@@ -208,7 +216,7 @@ function renderTasks(data) {
   ];
 
   // Placar = mesmo da barra: pesquisas + Daily Set (+ Mais atividades) + Xbox
-  const goals = ma ? [sDone, dsDone, maDone, xboxDone] : [sDone, dsDone, xboxDone];
+  const goals = [sDone, dsDone, ...(ma ? [maDone] : []), ...(edge ? [edgeDone] : []), xboxDone];
   els.taskScore.textContent = `${goals.filter(Boolean).length}/${goals.length}`;
 
   els.taskList.innerHTML = rows.map(r => `

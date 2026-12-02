@@ -123,6 +123,10 @@ content escuta `REQUEST_SYNC`.
 - **⭐ Mais atividades** (1.2.0): chip só aparece se `rewardsData.moreActivities.total > 0`; entra no placar (vira x/4)
   e na barra de progresso. Painel igual ao do Daily Set; "Fazer" → `OPEN_DAILYSET {section:"more"}` → SW abre **/earn**
   e o content destaca o cartão em `#moreactivities`. Clique num cartão dessa seção também agenda sync em 20/90/180/360 s.
+- **🌐 Navegar no Edge** (1.2.1): lê `streaks.edge` (model `streak` com `partner:"edge"`, `activitiesCompleted/activitiesTotal`
+  = minutos, `activitiesLabel:"Minutes_ProgressLabel"`). Só aparece se `enabled` e `total > 0`; entra no placar. Sem clique
+  (a extensão roda no Chrome; os minutos são medidos pelo próprio Edge). ✅ 2026-12-02: 40 min de YouTube parado = +5 min;
+  **simular uso foi descartado** (não gera input confiável e é risco de ban).
 - Chips: placar HOJE (pesquisas, Daily Set, Xbox), Pesquisas (clique = começar), Daily Set (clique = dashboard),
   Série Bing, Xbox Daily Play (clique = marcar/desmarcar manual via `TOGGLE_TASK`), Reivindicar, Saldo, Nível.
 - ✅ 2026-11-30: confirmado funcionando no Chrome do usuário (example.com, posição esquerda, dados reais).
@@ -420,3 +424,4 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
 - 2026-12-01 (17): REA na extensão oficial do Rewards → ela só mostra o iframe `panelflyout` do Bing. Descoberto
   "Mais atividades" (`activityCards` no /earn). Implementado na barra e no popup; parser testado no /earn real
   (5 itens, 10/35 pts) e barra testada no Edge headless. Publicado como **1.2.0**. Edge 30 min: vídeo parado não conta (40 min de YouTube = só +5 min); simular uso foi descartado.
+- 2026-12-02 (18): chip 🌐 Navegar no Edge (minutos de hoje) na barra e no popup. Versão 1.2.1 preparada.

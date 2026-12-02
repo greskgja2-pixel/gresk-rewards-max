@@ -353,9 +353,12 @@
     // Mais atividades ("Continuar ganhando" do /earn): só entra no placar se o Rewards listou alguma
     const ma = data.moreActivities?.total > 0 ? data.moreActivities : null;
     const maDone = !!ma && ma.completed >= ma.total;
+    // Série do Edge (minutos de navegação no Edge): só se o Rewards oferecer para esta conta
+    const edge = data.streaks?.edge?.enabled && data.streaks.edge.total > 0 ? data.streaks.edge : null;
+    const edgeDone = !!edge && (edge.todayDone || edge.done >= edge.total);
 
     // Placar: tarefas do dia que contam
-    const goals = ma ? [sDone, dsDone, maDone, xboxDone] : [sDone, dsDone, xboxDone];
+    const goals = [sDone, dsDone, ...(ma ? [maDone] : []), ...(edge ? [edgeDone] : []), xboxDone];
     const doneCount = goals.filter(Boolean).length;
 
     let html = `
@@ -383,6 +386,10 @@
 
     if (bing) {
       html += chip({ id: "streak", cls: bing.todayDone ? "done" : "todo", color: "#ff8a00", ico: "🔥", lbl: "Série Bing", val: `${bing.days}/7 dias`, title: "Pesquise no Bing todo dia para manter a série" });
+    }
+
+    if (edge) {
+      html += chip({ id: "noop", cls: edgeDone ? "done" : "todo", color: "#00b7c3", ico: "🌐", lbl: "Navegar no Edge", val: edgeDone ? "30 min ✔" : `${edge.done}/${edge.total} min`, meter: pct(edge.done, edge.total), title: edgeDone ? `Minutos do Edge feitos hoje · série ${edge.days}/7 dias` : `Use o Edge por ${edge.total} min hoje, mexendo na página (vídeo parado quase não conta). Série ${edge.days}/7 dias. Atualiza ao sincronizar.` });
     }
 
     html += chip({ id: "xbox", cls: xboxDone ? "done" : "todo", ico: "🎮", lbl: "Xbox Daily Play", val: xboxDone ? "Feito" : "Jogar 15 min", title: xboxDone ? "Clique para desmarcar" : "Jogou hoje no Xbox/Game Pass? Clique para marcar como feito" });
