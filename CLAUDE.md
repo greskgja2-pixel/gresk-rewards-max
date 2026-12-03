@@ -488,4 +488,4 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
   app Bing explicado (precisa do check-in). Versão 1.3.1 preparada.
 - 2026-12-02 (22): usuário corrigiu: app Bing não tem botão de check-in, abrir notícias conta. Ajuda corrigida; versão 1.3.2 preparada.
 - 2026-12-02 (23): app Bing segue 0/1 no Rewards; ajuda passa a usar o texto oficial da Microsoft (check-in existe). Versão 1.3.3 preparada.
-- 2026-12-03 (24): "Failed to fetch" ao reinstalar deslogado. Detecção corrigida e botões Entrar/Reconhecer no popup. Versão 1.3.4 preparada (não publicada).
+- 2026-12-03 (24): "Failed to fetch" ao reinstalar deslogado. Detecção corrigida e botões Entrar/Reconhecer no popup. Publicado como **1.3.4** (inclui a 1.3.3).
