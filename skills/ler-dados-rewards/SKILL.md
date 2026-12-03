@@ -47,6 +47,12 @@ e ler com o mesmo `objectAt` (ele aceita `{` e `[`).
 | Bônus do mês | /dashboard | models `starbonus`, `levelbonus`, `dsebonus` (`state` = pagamento do mês passado) |
 | A reivindicar | /dashboard | model `pointsclaim` |
 
+## Textos oficiais de ajuda
+
+O flight traz as strings de tradução da página. Para saber **como a Microsoft manda fazer** uma missão, procure
+`"<partner>_SidePanel_HowItWorksBody"` (ex.: `bingapp_…`, `dailystreaks_mobile_…`) com
+`f.matchAll(/"((?:bingapp|dailystreaks_mobile)_[A-Za-z_]+)":"((?:[^"\\]|\\.)*)"/g)`. Use esse texto na ajuda em vez de fóruns.
+
 ## Depois de ler
 
 - Parser puro em `src/utils/dashboard-parser.js` (testável com node). O content script só repassa o flight cru.

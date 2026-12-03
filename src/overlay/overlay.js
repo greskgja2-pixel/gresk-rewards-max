@@ -398,7 +398,7 @@
     }
 
     if (app) {
-      html += chip({ id: "p-app", cls: appDone ? "done" : "todo", color: "#0078d4", ico: "📱", lbl: "App Bing", val: appDone ? "Feito ✔" : "Usar no celular", title: "Clique para ver como fazer" });
+      html += chip({ id: "p-app", cls: appDone ? "done" : "todo", color: "#0078d4", ico: "📱", lbl: "App Bing", val: appDone ? "Check-in ✔" : "Check-in", title: "Clique para ver como fazer o check-in no celular" });
     }
 
     const dsk = data.dailyStreak, stamp = data.stampBonus;
@@ -463,14 +463,18 @@
     }
     if (kind === "app" && ctx.app) {
       const a = ctx.app;
-      return `${head("📱 Usar o app Bing")}
+      return `${head("📱 Check-in no app Bing")}
         <div class="item ${ctx.appDone ? "ok" : ""}"><span class="n">${ctx.appDone ? "✔" : "!"}</span>
           <span class="t">${ctx.appDone ? "Feito hoje!" : "Pendente hoje"}<small>${a.todayPoints ? `+${a.todayPoints} pts hoje · ` : ""}série ${a.days}/${a.totalDays || 7}${a.finalBonus ? ` (+${a.finalBonus} no 7º dia)` : ""}</small></span></div>
-        <p><b>Não tem botão de check-in</b>: o que conta é <b>usar o app</b>.</p>
-        <p>1. No celular, abra o app <b>Microsoft Bing</b> (não é o Edge) logado na <b>mesma conta</b> do Rewards.<br>
-        2. Abra algumas <b>notícias</b> ou faça uma pesquisa por ali.<br>
-        3. Pronto. O Rewards do PC pode <b>demorar</b> para mostrar como feito; sincronize mais tarde.</p>
-        <p>⚠️ Faça antes da 01:00 (horário de Brasília), quando o dia do Rewards vira.</p>
+        <p><b>Como fazer</b> (no celular, app <b>Microsoft Bing</b> logado na mesma conta):<br>
+        1. Na página inicial do app, toque no botãozinho <b>Rewards</b>.<br>
+        2. Desça até o subtítulo <b>Sequências</b>.<br>
+        3. Toque em <b>Check-in</b>.<br>
+        4. Toque na <b>moeda dourada</b> do dia.</p>
+        <p>Só abrir notícias ou pesquisar no app <b>não</b> faz o check-in.</p>
+        <p>A extensão não vê o celular: ela mostra o que o Rewards informa
+        ${ctx.appDone ? "(lá já está como feito ✔)." : `(lá ainda está <b>Check-in ${a.done}/${a.total}</b>). Depois do check-in, clique em Sincronizar.`}
+        ⚠️ Faça antes da 01:00 (Brasília), quando o dia do Rewards vira.</p>
         ${syncButton("Já fiz? Sincronizar")}`;
     }
     if (kind === "streak") {
@@ -478,8 +482,9 @@
       return `${head("🧩 Série diária e selos")}
         ${d ? `<div class="item"><span class="n">🔥</span><span class="t">Série diária: ${d.days} dia${d.days === 1 ? "" : "s"}<small>${d.protectionOn ? `proteção de série ligada (${d.protectionDays} dias)` : "proteção de série desligada"}</small></span></div>` : ""}
         ${st ? `<div class="item ${st.done >= st.total ? "ok" : ""}"><span class="n">🧩</span><span class="t">Selos: ${st.done} de ${st.total}<small>completando todos: +${fmt(st.points)} pts</small></span></div>` : ""}
-        <p>Os selos (peças do quebra-cabeça) vêm de continuar usando os produtos da Microsoft todo dia:
-        pesquisas no Bing, Daily Set, Edge e app Bing. É só manter as tarefas diárias em dia.</p>
+        <p>Cada <b>série de 7 dias seguidos</b> completa (Pesquisar no Bing, Conjunto diário, Edge ou app Bing) dá pontos
+        extras e <b>um selo</b>. Juntando ${st ? st.total : 12} selos você ganha ${st ? `+${fmt(st.points)}` : "+1.000"} pts.
+        Se pular um dia, aquela série recomeça.</p>
         ${syncButton("Sincronizar")}`;
     }
     if (kind === "xbox") {

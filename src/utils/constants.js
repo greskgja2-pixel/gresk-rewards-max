@@ -87,6 +87,8 @@ export const SEARCH_TOPICS = {
 
 export const URLS = {
   REWARDS_DASHBOARD: "https://rewards.bing.com/",
+  // Botão "Entrar" do próprio Rewards: se a conta Microsoft já está no navegador, entra direto
+  REWARDS_LOGIN: "https://rewards.bing.com/auth/login?ru=%2Fdashboard",
   REWARDS_DASHBOARD_ALT: "https://rewards.microsoft.com/",
   BING: "https://www.bing.com/",
   BING_SEARCH: "https://www.bing.com/search?q="

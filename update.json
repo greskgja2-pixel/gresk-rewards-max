@@ -1,9 +1,12 @@
 {
-  "version": "1.3.2",
-  "releasedAt": "2026-12-02",
+  "version": "1.3.4",
+  "releasedAt": "2026-12-03",
   "notes": [
-    "Corrigido: ajuda do App Bing – não existe botão de check-in; basta abrir notícias ou pesquisar no app Microsoft Bing do celular",
-    "Aviso de que o Rewards do PC pode demorar para mostrar o app como feito"
+    "Corrigido o erro \"Failed to fetch\" quando a conta não está logada no Rewards",
+    "Novos botões no popup: Entrar na minha conta Rewards e Já estou logado – reconhecer",
+    "App Bing: a ajuda agora usa as instruções oficiais da Microsoft (seção Recompensas do app → Fazer check-in)",
+    "Mostra o que o Rewards do PC está vendo (ex.: Check-in 0/1) para você saber se contou",
+    "Série diária: explicação certa dos selos (1 selo a cada 7 dias seguidos de uma série; 12 selos = +1.000 pts)"
   ],
   "download": "https://github.com/greskgja2-pixel/gresk-rewards-max/archive/refs/heads/main.zip"
 }

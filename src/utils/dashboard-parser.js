@@ -228,6 +228,19 @@ export function parseRewards(flights, dateKey) {
     };
   }
 
+  // Texto oficial "Como funciona" de cada série (strings de tradução no flight: "<partner>_SidePanel_HowItWorksBody").
+  // ✅ 2026-12-02: bingapp = "Faça logon no Bing em dispositivos móveis, navegue até a seção Recompensas e clique no
+  // ícone 'Fazer check-in'..." — usamos o texto da própria Microsoft na ajuda em vez de inventar passo a passo (erro 27).
+  for (const partner of Object.keys(streaks)) {
+    const re = new RegExp(`"${partner}_SidePanel_HowItWorksBody(?:_[A-Za-z]+)?":("(?:[^"\\\\]|\\\\.)*")`);
+    const mm = re.exec(all);
+    if (!mm) continue;
+    try {
+      const txt = JSON.parse(mm[1]).replace(/<[^>]+>/g, " ").replace(/\\"/g, '"').replace(/\s+/g, " ").trim();
+      if (txt && txt !== "$undefined") streaks[partner].howItWorks = txt.slice(0, 600);
+    } catch { /* ignora */ }
+  }
+
   // Série diária geral (🔥 "1 dia") + selos (2/12 → +1000 pts) — models dailystreak e streakbonus do /dashboard
   const dsk = findModels(all, "dailystreak")[0];
   const dailyStreak = dsk

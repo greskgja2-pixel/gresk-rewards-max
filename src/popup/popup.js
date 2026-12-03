@@ -16,6 +16,9 @@ const els = {
   claimAlert: $("claimAlert"),
   syncText: $("syncText"),
   btnSync: $("btnSync"),
+  loginCard: $("loginCard"),
+  btnLogin: $("btnLogin"),
+  btnRecognize: $("btnRecognize"),
   searchText: $("searchText"),
   searchProgressFill: $("searchProgressFill"),
   dailySetText: $("dailySetText"),
@@ -39,7 +42,6 @@ const LEVEL_LABELS = {
   [LEVELS.OURO]: "Ouro"
 };
 
-let needsLogin = false;
 let lastData = null;
 let searchRunning = false;
 const DO_ALL_LABEL = "⚡ Fazer tudo possível agora";
@@ -104,8 +106,8 @@ function render(data) {
   els.levelBadge.title = data.levelRaw ? `Nível no dashboard: ${data.levelRaw}` : "";
 
   // Sincronização
-  needsLogin = !!data.needsLogin;
-  els.btnSync.textContent = needsLogin ? "🔐 Fazer login" : "Sincronizar";
+  const needsLogin = !!data.needsLogin;
+  els.loginCard.hidden = !(needsLogin || data.syncError || !data.lastSync);
   if (needsLogin) {
     showSync("⚠️ Você não está logado", true);
   } else if (data.syncError && data.lastSync) {
@@ -218,9 +220,9 @@ function renderTasks(data) {
       points: edge.todayPoints ? `+${edge.todayPoints} pts` : `série ${edge.days}/7`
     }] : []),
     ...(app ? [{
-      key: "bingApp", done: appDone, name: "📱 Usar o app Bing",
+      key: "bingApp", done: appDone, name: "📱 Check-in no app Bing",
       hint: appDone ? `feito hoje – série ${app.days}/7 dias` : `pendente – clique para ver como · série ${app.days}/7`,
-      help: "Não tem botão de check-in: abra o app Microsoft Bing no celular (mesma conta) e leia algumas notícias ou pesquise. O PC pode demorar para mostrar como feito. Faça antes da 01:00.",
+      help: `No app Microsoft Bing do celular: página inicial → botão Rewards → subtítulo "Sequências" → Check-in → toque na moeda dourada. Só abrir notícias não conta. (No Rewards agora: check-in ${app.done}/${app.total}.) Faça antes da 01:00.`,
       points: app.todayPoints ? `+${app.todayPoints} pts` : "celular"
     }] : []),
     {
@@ -254,14 +256,14 @@ function renderBonuses(data) {
     hint: dsk.protectionOn ? `proteção de série ligada (${dsk.protectionDays} dias)` : "use o Rewards todo dia", points: "" });
   const st = data.stampBonus;
   if (st) rows.push({ done: st.done >= st.total, ico: "🧩", name: `Selos: ${st.done}/${st.total}`,
-    hint: "peças por manter as tarefas diárias (Bing, Daily Set, Edge, app)", points: `+${fmtN(st.points)}` });
+    hint: "1 selo a cada série de 7 dias seguidos completa", points: `+${fmtN(st.points)}` });
   const s = data.streaks || {};
   if (s.dailyset) rows.push({ done: s.dailyset.days >= s.dailyset.totalDays, ico: "📅", name: `Série do Daily Set: ${s.dailyset.days}/${s.dailyset.totalDays}`,
     hint: "faça as 3 atividades todo dia", points: s.dailyset.finalBonus ? `+${s.dailyset.finalBonus} no 7º` : "" });
   if (s.edge?.enabled) rows.push({ done: false, ico: "🌐", name: `Série do Edge: ${s.edge.days}/${s.edge.totalDays}`,
     hint: "30 min de Edge por dia", points: s.edge.finalBonus ? `+${s.edge.finalBonus} no 7º` : "" });
   if (s.bingapp?.enabled) rows.push({ done: false, ico: "📱", name: `Série do app Bing: ${s.bingapp.days}/${s.bingapp.totalDays}`,
-    hint: "usar o app Bing no celular todo dia", points: s.bingapp.finalBonus ? `+${s.bingapp.finalBonus} no 7º` : "" });
+    hint: "check-in no app Bing todo dia", points: s.bingapp.finalBonus ? `+${s.bingapp.finalBonus} no 7º` : "" });
   for (const b of data.monthlyBonuses || []) {
     // ⚠️ `state` é do pagamento do MÊS PASSADO (igual ao ✓ / "Pendente" do dashboard), não deste mês
     const done = b.state === "complete";
@@ -294,24 +296,28 @@ function renderTrophies(trophies) {
 // ======================
 // Eventos
 // ======================
-els.btnSync.addEventListener("click", async () => {
-  if (needsLogin) {
-    await chrome.runtime.sendMessage({ type: "OPEN_LOGIN" });
-    window.close();
-    return;
-  }
+async function syncFromPopup() {
   els.btnSync.disabled = true;
+  els.btnRecognize.disabled = true;
   showSync("Sincronizando com o dashboard...");
   try {
     const res = await chrome.runtime.sendMessage({ type: "SYNC_NOW" });
-    if (!res?.success) showSync(`⚠️ ${res?.error || "Falha ao sincronizar"}`, true);
-    else if (!res.pending) await loadData();
+    if (!res?.pending) await loadData();
+    if (!res?.success && !lastData?.syncError) showSync(`⚠️ ${res?.error || "Falha ao sincronizar"}`, true);
     // se pending, o DATA_UPDATED chega quando a aba em segundo plano terminar
   } catch (err) {
     showSync("Falha ao falar com a extensão", true);
   } finally {
-    setTimeout(() => { els.btnSync.disabled = false; }, 3000);
+    setTimeout(() => { els.btnSync.disabled = false; els.btnRecognize.disabled = false; }, 3000);
   }
+}
+
+els.btnSync.addEventListener("click", syncFromPopup);
+els.btnRecognize.addEventListener("click", syncFromPopup);
+
+els.btnLogin.addEventListener("click", async () => {
+  await chrome.runtime.sendMessage({ type: "START_LOGIN" });
+  window.close();
 });
 
 function renderSearchSession(session) {

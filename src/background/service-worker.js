@@ -358,6 +358,13 @@ const handlers = {
     return { success: true };
   },
 
+  async START_LOGIN() {
+    // Botão do popup: vai direto ao login oficial; ao voltar para o painel o content script sincroniza
+    await chrome.storage.session.set({ [LOGIN_PENDING_KEY]: true });
+    await chrome.tabs.create({ url: URLS.REWARDS_LOGIN, active: true });
+    return { success: true };
+  },
+
   async START_SEARCHES() {
     return startSearchSession();
   },

@@ -545,3 +545,14 @@ body {
 /* Ajuda que abre ao clicar na tarefa (Edge, app Bing) */
 .task-help { display: none; margin-top: 6px; font-size: 11px; line-height: 1.35; color: #cfd8ff; opacity: .9; }
 .task-item.expanded .task-help { display: block; }
+
+/* Entrar / reconhecer a conta */
+.login-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.login-card[hidden] {
+  display: none;
+}

@@ -72,7 +72,12 @@ Usuário tem Xbox Series X + Game Pass compartilhada.
 - Na instalação, a extensão já tenta sincronizar sozinha (e abre o login se precisar).
 - Nunca digitamos/vemos a senha: o login é 100% na página da Microsoft.
 
-Mensagens: `GET_DATA`, `GET_SETTINGS`, `SYNC_NOW`, `OPEN_LOGIN`, `LOGIN_STARTED`, `DASHBOARD_FLIGHT`, `DASHBOARD_SYNC_ERROR`, `STOP_SEARCHES`, `SEARCH_TICK`,
+- ✅ 2026-12-03 (1.3.4): botão Entrar = `URLS.REWARDS_LOGIN` (`/auth/login?ru=%2Fdashboard`, abre o login.live.com).
+  Popup mostra `#loginCard` quando deslogado, com erro ou nunca sincronizado: "🔐 Entrar na minha conta Rewards"
+  (`START_LOGIN`, direto, sem passar pela tela intermediária) e "✔ Já estou logado – reconhecer" (sincroniza).
+  O link "Sincronizar" não vira mais "Fazer login". Deslogado, o site cai em `/about`.
+
+Mensagens: `START_LOGIN`, `GET_DATA`, `GET_SETTINGS`, `SYNC_NOW`, `OPEN_LOGIN`, `LOGIN_STARTED`, `DASHBOARD_FLIGHT`, `DASHBOARD_SYNC_ERROR`, `STOP_SEARCHES`, `SEARCH_TICK`,
 `START_SEARCHES` (placeholder), `TASK_COMPLETED`, `OPEN_DASHBOARD` · popup escuta `DATA_UPDATED` ·
 content escuta `REQUEST_SYNC`.
 
@@ -231,7 +236,8 @@ O dashboard virou app Next.js. Os dados vêm no HTML como flight data do RSC:
 | Atividades de nível | /earn | models `levelup` (×5) → `levelUpActivity.{activity, days, daysMax, isCompleted}` | ✅ |
 | **Mais atividades** ("Continuar ganhando") | /earn | `"activityCards":[{title, description, points, isCompleted, isPromotional, isLocked, destination, offerId, hash, name, priority}]` (não é model: é prop de componente). Usamos `points > 0` e `isPromotional !== true` (5 itens em 2026-12-01, igual ao `morePromotions` da extensão oficial). DOM: `section#moreactivities` + `button[aria-expanded]` (aberto) + cartões `a[target=_blank]` com texto começando pelo título | ✅ |
 | Série diária geral | /dashboard | model `dailystreak` → `streakCounter` (dias), `streakProtection.{isProtectionOn, remainingDays}` | ✅ 2026-12-02 |
-| Selos ("Bônus de selo") | /dashboard | model `streakbonus` → `bonus.{activityProgress, activitiesTotal, streakBonus}` (2/12 → +1000) | ✅ 2026-12-02 |
+| Selos ("Bônus de selo") | /dashboard | model `streakbonus` → `bonus.{activityProgress, activitiesTotal, streakBonus}` (2/12 → +1000). 1 selo = 1 série de 7 dias completa | ✅ 2026-12-02 |
+| Texto "Como funciona" das séries | ambas | strings `"<partner>_SidePanel_HowItWorksBody"` (HTML) no flight → `streaks.<partner>.howItWorks` | ✅ 2026-12-02 |
 | Bônus do mês ("Suas vantagens") | /dashboard | models `starbonus`, `levelbonus`, `dsebonus` → `bonus.{pointsMax, state, prevPointsEarned, prevPointsMax, pointsPerLevel}`; dse tem `daysProgress/daysMax` (Bing buscador padrão, 2/14). ⚠️ `state` ("complete"/"pending") = pagamento do **mês passado** | ✅ 2026-12-02 |
 | Pontos de cada dia das séries | ambas | `streak.dailyPoints[]` (bing [3×6,100], edge [5,10,20,30,40,80,120], bingapp [5,5,10,10,15,15,50], dailyset [30×6,100]); hoje = `dailyPoints[currentDay]`. Série do Daily Set fica em `dailyset.streak` | ✅ 2026-12-02 |
 | Outros models vistos | | `coupons` (vazio), `feedback` | não usados |
@@ -389,7 +395,17 @@ Encontrados no esqueleto inicial (2026-11-30) — todos **corrigidos** na etapa 
     check-in no app** e que **abrir notícias no app Microsoft Bing marcou como feito** (no app). Às 00:49 o dashboard do PC ainda
     mostrava 0/1 → há **atraso** entre o app e o Rewards do PC. Ajuda corrigida (1.3.2): "use o app (notícias/pesquisa), o PC pode
     demorar, faça antes da 01:00". **Regra: não escrever passo a passo de app/tela que eu não vi; perguntar ao usuário.**
-    ⚠️ Pendente: confirmar se o PC atualiza depois (e quanto tempo leva).
+    ✅ 00:53: Rewards ainda "Check-in: 0/1". O próprio flight traz o texto OFICIAL (`bingapp_SidePanel_HowItWorksBody`):
+    "Faça logon no Bing em dispositivos móveis, navegue até a seção Recompensas e clique no ícone 'Fazer check-in'… toque no
+    dia atual". Ou seja, **o check-in existe segundo a Microsoft** e abrir notícias NÃO creditou essa missão. A extensão só vê o
+    que o Rewards do PC mostra. 1.3.3: ajuda usa o texto oficial (`streaks.<partner>.howItWorks`, lido do flight) e pede print
+    do app se o usuário não achar. Selos (texto oficial): **1 selo por série de 7 dias seguidos completa; 12 selos = +1.000**.
+
+28. "Reinstalei e não faz login" – popup mostrava só **"Failed to fetch"** (1.3.3): deslogado, `fetch("/dashboard")`
+    redireciona para outro domínio e o fetch LANÇA erro (não vem 401 nem HTML), então `needsLogin` nunca ligava e não
+    aparecia botão de login. ✅ Reproduzido no navegador interno deslogado. Corrigido (1.3.4): no erro, sonda com
+    `redirect:"manual"`; `opaqueredirect` = precisa de login. **Regra: testar o fluxo deslogado de verdade e nunca
+    mostrar erro cru do navegador na interface.**
 
 Regras derivadas:
 - Mudou o manifest? Conferir que todo arquivo/pasta citado existe.
@@ -426,7 +442,8 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
 - [x] Níveis = números 1/2/3. Limites 15/30/60 confirmados.
 - [x] Buscas automáticas contam pontos.
 - [ ] `pointsCounters.mobile` aparece quando pesquisa no celular? (soma já prevista no parser)
-- [ ] Deslogado: confirmar que o /dashboard vem sem `"balance":` (heurística atual).
+- [x] Deslogado: /dashboard e /earn redirecionam (fetch falha; `redirect:"manual"` → `opaqueredirect`). 2026-12-03.
+- [x] 1.3.4: login completo e reconhecimento da conta confirmados pelo usuário no navegador dele (2026-12-03).
 - [ ] `totalPoints` do pointbreakdown inclui Daily Set? (visto: `dailyOffer: 119` incluiu os 117 reivindicados)
 - [x] Clique real no cartão credita: o usuário fez o quiz "Segredos Parasitários?" pelo fluxo da barra →
   `isCompleted: true`, +10 pts, série 1/3 (2026-12-01 00:02). O teste anterior (cartão 1) provavelmente não
@@ -470,3 +487,5 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
 - 2026-12-02 (21): painéis de ajuda nos chips (Edge abre o Edge), pontos de hoje corrigidos (totalPoints era do mês),
   app Bing explicado (precisa do check-in). Versão 1.3.1 preparada.
 - 2026-12-02 (22): usuário corrigiu: app Bing não tem botão de check-in, abrir notícias conta. Ajuda corrigida; versão 1.3.2 preparada.
+- 2026-12-02 (23): app Bing segue 0/1 no Rewards; ajuda passa a usar o texto oficial da Microsoft (check-in existe). Versão 1.3.3 preparada.
+- 2026-12-03 (24): "Failed to fetch" ao reinstalar deslogado. Detecção corrigida e botões Entrar/Reconhecer no popup. Versão 1.3.4 preparada (não publicada).

@@ -38,8 +38,26 @@
     return parts.join("");
   }
 
+  /**
+   * fetch() falhou sem resposta. Deslogado, o /dashboard redireciona para o login em OUTRO domínio e o
+   * navegador só diz "Failed to fetch" (✅ reproduzido em 2026-12-03). Com redirect "manual" dá para
+   * distinguir esse redirecionamento de uma falha de rede de verdade.
+   */
+  async function explainFetchFailure(path) {
+    try {
+      const probe = await fetch(path, { credentials: "include", redirect: "manual" });
+      if (probe.type === "opaqueredirect") return new NotLoggedInError("Rewards pediu login (redirecionamento)");
+    } catch { /* sem rede mesmo */ }
+    return new Error("Não consegui falar com o Rewards. Confira a internet e tente de novo.");
+  }
+
   async function fetchFlight(path, attempt = 1) {
-    const res = await fetch(path, { credentials: "include" });
+    let res;
+    try {
+      res = await fetch(path, { credentials: "include" });
+    } catch {
+      throw await explainFetchFailure(path);
+    }
     // 5xx = instabilidade do servidor da Microsoft (visto: 503). Tenta de novo até 2x com espera.
     if (res.status >= 500 && attempt < 3) {
       await new Promise(r => setTimeout(r, 2500 * attempt + Math.random() * 1500));
