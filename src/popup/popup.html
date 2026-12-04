@@ -103,6 +103,13 @@
         ⚡ Fazer tudo possível agora
       </button>
       <div class="search-status" id="searchStatus"></div>
+      <div class="optin" id="searchOptIn" hidden>
+        <p>A <b>busca automática está desligada</b> (reinstalar a extensão apaga as configurações).
+        Ligando, eu faço as pesquisas no Bing sozinho, devagar, como uma pessoa.
+        ⚠️ A Microsoft proíbe automação: existe risco de bloqueio da conta.</p>
+        <button class="btn btn-primary" id="btnOptInYes">⚡ Ligar e começar</button>
+        <button class="btn btn-secondary" id="btnOptInBing">🔎 Só abrir o Bing (pesquiso eu)</button>
+      </div>
       <div class="btn-row">
         <button class="btn btn-secondary" id="btnOpenDashboard">
           Dashboard
@@ -111,6 +118,12 @@
           Xbox Quests
         </button>
       </div>
+    </section>
+
+    <!-- Velocidade da internet (Cloudflare) -->
+    <section class="sync-box speed-box">
+      <span id="speedText">📶 Internet: ainda não testada</span>
+      <button class="btn-link" id="btnSpeed">Testar velocidade</button>
     </section>
 
     <!-- Troféus recentes -->

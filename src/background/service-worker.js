@@ -7,11 +7,12 @@
 
 import {
   getData, getSettings, resetDailyTasksIfNeeded,
-  applyDashboardSnapshot, setSyncError, withActivityToday, setData
+  applyDashboardSnapshot, setSyncError, withActivityToday, setData, setSettings, updateData
 } from "../utils/storage.js";
 import { sendNotification, log, rewardsDateKey, randomInt, todayString } from "../utils/helpers.js";
 import { generateDailySearches } from "../utils/search-engine.js";
-import { parseRewards } from "../utils/dashboard-parser.js";
+import { parseRewards, parsePanelFlyout, extractFlight } from "../utils/dashboard-parser.js";
+import { runSpeedTest } from "../utils/speedtest.js";
 import { checkForUpdate, getUpdateInfo, openUpdatePage, registerUpdateNotificationClick } from "../utils/updater.js";
 import { URLS, LEVEL_LIMITS, LEVELS, UPDATE, CREATOR_LINKS, hasDonationOption } from "../utils/constants.js";
 
@@ -20,6 +21,11 @@ const SYNC_TIMEOUT_MS = 45_000;
 const LOGIN_PENDING_KEY = "loginPending"; // em chrome.storage.session
 const LOGIN_PAGE = chrome.runtime.getURL("src/login/login.html");
 const NOT_LOGGED_MSG = "Você não está logado na conta Microsoft.";
+
+// ✅ 2026-12-03: o Edge NÃO deixa extensões rodarem no rewards.bing.com ("The extensions gallery cannot be
+// scripted"). Lá a sincronização usa o painel de Rewards do www.bing.com (panelflyout) — erro 30 no CLAUDE.md.
+const IS_EDGE = !!navigator.userAgentData?.brands?.some(b => /Edge/i.test(b.brand));
+const FLYOUT_URL = "https://www.bing.com/rewards/panelflyout?partnerId=BrowserExtensions";
 
 // A barra (content script) precisa ler a sessão de buscas em chrome.storage.session
 chrome.storage.session.setAccessLevel?.({ accessLevel: "TRUSTED_AND_UNTRUSTED_CONTEXTS" }).catch(() => {});
@@ -53,6 +59,11 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   checkForUpdate({ notify: details.reason === "install" ? false : true }).catch(() => {});
   // 1.1.2: o ✕ "esconder até amanhã" saiu da barra — limpa o estado antigo para ela voltar a aparecer
   chrome.storage.local.remove("overlayHiddenDate").catch(() => {});
+
+  // Edge: ao recarregar/atualizar, sincroniza logo pelo novo caminho (painel do Bing), sem esperar o usuário
+  if (details.reason === "update" && IS_EDGE) {
+    syncNow().catch(err => log("Sync após atualizar (Edge) falhou:", err));
+  }
 
   if (details.reason === "install") {
     sendNotification(
@@ -130,7 +141,13 @@ function broadcastUpdate() {
 
 async function handleDashboardFlight(flights, tabId) {
   const result = parseRewards(flights || {}, rewardsDateKey());
+  const res = await handleParsed(result, tabId);
+  if (result.ok) await updateData({ syncVia: "rewards" });
+  return res;
+}
 
+/** Resultado do parser (dashboard ou panelflyout) → grava, avisa login feito, fecha aba de sync. */
+async function handleParsed(result, tabId) {
   if (result.loggedOut) {
     return handlers.DASHBOARD_SYNC_ERROR({ error: NOT_LOGGED_MSG, needsLogin: true }, { tab: { id: tabId } });
   }
@@ -144,7 +161,13 @@ async function handleDashboardFlight(flights, tabId) {
   if (result.ok) {
     const before = await getData();
     const { [LOGIN_PENDING_KEY]: loginPending } = await chrome.storage.session.get(LOGIN_PENDING_KEY);
-    const snap = await applyDashboardSnapshot(result.snapshot);
+    let snapshot = result.snapshot;
+    if (snapshot.source === "panelflyout") {
+      // O painel do Bing não traz nível, séries nem bônus: mantém o que já tínhamos
+      const keep = ["levelProgress", "levelTarget", "streaks", "pointsToClaim", "levelUp", "monthlyBonuses", "stampBonus", "monthEarned"];
+      snapshot = { ...Object.fromEntries(keep.map(k => [k, before[k]])), ...snapshot };
+    }
+    const snap = await applyDashboardSnapshot(snapshot);
     if (before.needsLogin || loginPending) {
       await chrome.storage.session.remove(LOGIN_PENDING_KEY);
       sendNotification("Login feito! ✅", `Pontos sincronizados: ${snap.totalPoints.toLocaleString("pt-BR")} de saldo.`);
@@ -170,6 +193,9 @@ async function syncNow() {
     }
   }
 
+  // No Edge o rewards.bing.com não aceita extensões: lê pelo painel do Bing
+  if (IS_EDGE) return syncViaFlyout();
+
   // 2) Senão, abre o dashboard em segundo plano; o content script sincroniza e a aba é fechada
   const tab = await chrome.tabs.create({ url: URLS.REWARDS_DASHBOARD, active: false });
   await chrome.storage.session.set({ [SYNC_TAB_KEY]: tab.id });
@@ -187,6 +213,90 @@ async function syncNow() {
   return { success: true, pending: true, via: "aba em segundo plano" };
 }
 
+
+/**
+ * Sincronização pelo painel de Rewards do www.bing.com (usada no Edge).
+ * 1) fetch direto do SW (rápido, se o navegador mandar os cookies); 2) senão, pede a uma aba do Bing
+ * (aberta ou nova, em segundo plano) para buscar na mesma origem — ✅ testado no Edge do usuário.
+ */
+async function syncViaFlyout() {
+  // 0) Tenta o Rewards completo direto do SW (⚠️ não sabemos se o Edge libera a rede da extensão para o
+  //    rewards.bing.com e manda os cookies). Se der, vêm todas as missões; se não, cai no painel do Bing (resumido).
+  try {
+    const page = async p => {
+      const r = await fetch(URLS.REWARDS_DASHBOARD + p, { credentials: "include", cache: "no-store" });
+      return r.ok ? extractFlight(await r.text()) : "";
+    };
+    const dashboard = await page("dashboard");
+    if (/"balance":\d+/.test(dashboard)) {
+      const earn = await page("earn").catch(() => "");
+      const result = parseRewards({ dashboard, earn }, rewardsDateKey());
+      if (result.ok) {
+        await handleParsed(result, null);
+        await updateData({ syncVia: "rewards" });
+        log("Edge: Rewards completo lido direto pelo service worker");
+        return { success: true, via: "Rewards (direto)" };
+      }
+    }
+  } catch (err) {
+    log("Edge: Rewards direto falhou:", err.message);
+  }
+
+  try {
+    const res = await fetch(FLYOUT_URL, { credentials: "include", cache: "no-store" });
+    if (res.ok) {
+      const result = parsePanelFlyout(await res.text());
+      if (result.ok) {
+        await handleParsed(result, null);
+        await updateData({ syncVia: "bing" });
+        return { success: true, via: "painel do Bing (direto)" };
+      }
+    }
+  } catch (err) {
+    log("panelflyout direto falhou:", err.message);
+  }
+
+  const askTab = async (tabId) => {
+    try { return await chrome.tabs.sendMessage(tabId, { type: "REQUEST_FLYOUT" }); } catch { return null; }
+  };
+  const finish = async (res, tabId) => {
+    if (res?.html) {
+      const result = parsePanelFlyout(res.html);
+      await handleParsed(result, tabId);
+      if (result.ok) await updateData({ syncVia: "bing" });
+      return { success: !(await getData()).needsLogin, via: "painel do Bing" };
+    }
+    await setSyncError(res?.error || "Não consegui ler seus pontos pelo Bing.");
+    broadcastUpdate();
+    return { success: false, error: res?.error || "Não consegui ler seus pontos pelo Bing." };
+  };
+
+  for (const tab of await chrome.tabs.query({ url: ["https://www.bing.com/*", "https://bing.com/*"] })) {
+    const res = await askTab(tab.id);
+    if (res) return finish(res, null);
+  }
+
+  const tab = await chrome.tabs.create({ url: URLS.BING, active: false });
+  try {
+    for (let i = 0; i < 30; i++) {               // espera o content script do Bing carregar (até ~30 s)
+      await new Promise(r => setTimeout(r, 1000));
+      const res = await askTab(tab.id);
+      if (res) return await finish(res, null);
+    }
+    return finish({ error: "O Bing não respondeu. Tente de novo." }, null);
+  } finally {
+    chrome.tabs.remove(tab.id).catch(() => {});
+  }
+}
+
+// No Edge o content script não roda no Rewards: quando a aba de login chega ao painel, sincroniza pelo Bing
+chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
+  if (!IS_EDGE || info.status !== "complete" || !/^https:\/\/rewards\.bing\.com\/(dashboard|$)/.test(tab.url || "")) return;
+  const { loginTabId } = await chrome.storage.session.get("loginTabId");
+  if (loginTabId !== tabId) return;
+  await chrome.storage.session.remove("loginTabId");
+  syncNow().catch(err => log("Sync após login (Edge) falhou:", err));
+});
 
 // ======================
 // Sessão de buscas automáticas
@@ -241,13 +351,20 @@ async function startSearchSession() {
   }
 
   if (!settings.autoSearch) {
-    await chrome.tabs.create({ url: URLS.BING, active: true });
-    return { success: true, message: "Busca automática está desligada nas Configurações. Abri o Bing para você." };
+    // Reinstalar apaga as configurações e a busca automática volta a ficar desligada (erro 29 no CLAUDE.md).
+    // Antes só abria o Bing calado e parecia que o botão tinha quebrado: agora o popup/barra perguntam.
+    return { success: false, needsOptIn: true, error: "A busca automática está desligada." };
   }
+
+  // Modo automático também faz as "Mais atividades" pendentes (pedido do usuário 2026-12-03)
+  const acts = await startActivities(data).catch(err => { log("Atividades falharam:", err); return 0; });
+  const actsMsg = acts ? ` e ${acts} atividade${acts === 1 ? "" : "s"}` : "";
 
   const count = searchesRemaining(data);
   if (count === 0) {
-    return { success: true, message: "As pesquisas de hoje já estão completas! ✅" };
+    return { success: true, message: acts
+      ? `Pesquisas de hoje já completas ✅. Fazendo ${acts} atividade${acts === 1 ? "" : "s"} em segundo plano...`
+      : "As pesquisas de hoje já estão completas! ✅" };
   }
 
   const { [RECENT_TERMS_KEY]: recent = [] } = await chrome.storage.local.get(RECENT_TERMS_KEY);
@@ -259,8 +376,50 @@ async function startSearchSession() {
     status: "running", startedAt: new Date().toISOString()
   });
   log(`Sessão de buscas iniciada: ${terms.length} buscas`);
-  return { success: true, message: `Iniciando ${terms.length} pesquisas no Bing...` };
+  return { success: true, message: `Iniciando ${terms.length} pesquisas${actsMsg}...` };
 }
+
+// ======================
+// Mais atividades automáticas ("Continuar ganhando" do /earn)
+// ======================
+// ✅ 2026-12-03 (testado na conta do usuário): um .click() de script no cartão do /earn dispara o
+// "POST /earn" (server action do Next.js) e o Rewards marca isCompleted: true na hora, mesmo sem abrir o Bing.
+// Para parecer o clique de uma pessoa, depois do clique abrimos o destino (bing.com) numa aba de fundo e fechamos.
+// A aba do /earn "puxa" a lista (ACTIVITIES_TICK), igual às buscas: não depende do SW ficar vivo.
+const ACT_KEY = "autoActivities";   // chrome.storage.session { tabId, titles, done, status, at }
+const ACT_MAX_MS = 10 * 60 * 1000;
+
+async function getActivitiesJob() {
+  const { [ACT_KEY]: job } = await chrome.storage.session.get(ACT_KEY);
+  return job || null;
+}
+
+/** Abre o /earn em segundo plano para clicar nas atividades pendentes. Retorna quantas vai fazer. */
+async function startActivities(data) {
+  if (IS_EDGE) return 0;   // o Edge bloqueia extensões no rewards.bing.com: não dá para clicar nos cartões
+  const pending = (data.moreActivities?.items || []).filter(i => !i.complete).map(i => i.title);
+  if (!pending.length) return 0;
+  const job = await getActivitiesJob();
+  if (job?.status === "running" && Date.now() - job.at < ACT_MAX_MS) return job.titles.length;
+  const tab = await chrome.tabs.create({ url: URLS.REWARDS_DASHBOARD + "earn", active: false });
+  await chrome.storage.session.set({ [ACT_KEY]: { tabId: tab.id, titles: pending, done: 0, status: "running", at: Date.now() } });
+  log(`Atividades automáticas: ${pending.length}`);
+  return pending.length;
+}
+
+async function finishActivities(job, done) {
+  await chrome.storage.session.set({ [ACT_KEY]: { ...job, done, status: "done", finishedAt: Date.now() } });
+  if (done > 0) sendNotification("Atividades feitas! ⭐", `${done} atividade(s) de "Mais atividades" concluída(s).`);
+  setTimeout(() => chrome.tabs.remove(job.tabId).catch(() => {}), 2000);
+  broadcastUpdate();
+}
+
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  const job = await getActivitiesJob();
+  if (job?.status === "running" && job.tabId === tabId) {
+    await chrome.storage.session.set({ [ACT_KEY]: { ...job, status: "stopped" } });
+  }
+});
 
 async function finishSearchSession(session, status) {
   await saveSession({ ...session, status, finishedAt: new Date().toISOString() });
@@ -361,12 +520,75 @@ const handlers = {
   async START_LOGIN() {
     // Botão do popup: vai direto ao login oficial; ao voltar para o painel o content script sincroniza
     await chrome.storage.session.set({ [LOGIN_PENDING_KEY]: true });
-    await chrome.tabs.create({ url: URLS.REWARDS_LOGIN, active: true });
+    const tab = await chrome.tabs.create({ url: URLS.REWARDS_LOGIN, active: true });
+    await chrome.storage.session.set({ loginTabId: tab.id });
     return { success: true };
   },
 
   async START_SEARCHES() {
     return startSearchSession();
+  },
+
+  async ENABLE_AUTOSEARCH() {
+    const settings = await getSettings();
+    await setSettings({ ...settings, autoSearch: true });
+    return { success: true };
+  },
+
+  async START_ACTIVITIES() {
+    const data = await resetDailyTasksIfNeeded();
+    const settings = await getSettings();
+    if (data.needsLogin) return { success: false, error: "Faça login primeiro." };
+    if (!settings.autoSearch) return { success: false, needsOptIn: true, error: "O modo automático está desligado." };
+    if (IS_EDGE) return { success: false, error: "No Edge a Microsoft bloqueia extensões no site do Rewards. Faça as atividades pelo Chrome." };
+    const acts = await startActivities(data);
+    return { success: true, message: acts ? `Fazendo ${acts} atividade${acts === 1 ? "" : "s"} em segundo plano...` : "Não há atividades pendentes. ✅" };
+  },
+
+  async ACTIVITIES_TICK(_message, sender) {
+    const job = await getActivitiesJob();
+    if (!job || job.status !== "running" || job.tabId !== sender.tab?.id) return { titles: [] };
+    if (Date.now() - job.at > ACT_MAX_MS) { await finishActivities(job, job.done); return { titles: [] }; }
+    return { titles: job.titles };
+  },
+
+  async ACTIVITY_CLICKED(message, sender) {
+    const job = await getActivitiesJob();
+    if (!job || job.tabId !== sender.tab?.id) return { success: false };
+    await chrome.storage.session.set({ [ACT_KEY]: { ...job, done: job.done + 1 } });
+    broadcastUpdate();
+    // Abre o destino (só bing.com) em segundo plano, como o clique de verdade faria, e fecha depois
+    let url = null;
+    try {
+      const u = new URL(message.destination);
+      if (u.protocol === "https:" && /(^|\.)bing\.com$/.test(u.hostname)) url = u.href;
+    } catch { /* destino inválido: só não abre */ }
+    if (url) {
+      const tab = await chrome.tabs.create({ url, active: false });
+      setTimeout(() => chrome.tabs.remove(tab.id).catch(() => {}), randomInt(10000, 20000));
+    }
+    return { success: true };
+  },
+
+  async ACTIVITIES_DONE(message, sender) {
+    const job = await getActivitiesJob();
+    if (job?.tabId === sender.tab?.id) await finishActivities(job, Number(message.done) || 0);
+    return { success: true };
+  },
+
+  async DISABLE_AUTOSEARCH() {
+    const settings = await getSettings();
+    await setSettings({ ...settings, autoSearch: false });
+    return { success: true };
+  },
+
+  async OPEN_BING() {
+    await chrome.tabs.create({ url: URLS.BING, active: true });
+    return { success: true };
+  },
+
+  async SPEED_TEST() {
+    return runSpeedTest();
   },
 
   async STOP_SEARCHES() {

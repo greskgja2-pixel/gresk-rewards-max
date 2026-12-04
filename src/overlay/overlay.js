@@ -107,6 +107,36 @@
 
     .spacer { flex: 1; min-width: 6px; }
 
+    /* Cards das missões roláveis (setas ‹ › + rodinha do mouse) – pedido do usuário 2026-12-03 */
+    .chipsbox { flex: 1 1 auto; min-width: 120px; height: 100%; display: flex; align-items: center; gap: 4px; }
+    .chips { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 8px;
+      overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+    .chips::-webkit-scrollbar { display: none; }
+    .nav { display: none; flex-shrink: 0; width: 24px; height: 34px; padding: 0; border-radius: 8px;
+      border: 1.5px solid #00e5ff; background: rgba(0,229,255,.15); color: #fff;
+      font: 900 20px/1 "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+    .chipsbox.over .nav { display: inline-flex; align-items: center; justify-content: center; }
+    .nav:hover:not(:disabled) { background: rgba(0,229,255,.35); }
+    .nav:disabled { opacity: .25; cursor: default; }
+    .wrap.left .chipsbox, .wrap.right .chipsbox, .wrap.left .chips, .wrap.right .chips { display: contents; }
+    .wrap.left .nav, .wrap.right .nav { display: none !important; }
+
+    /* Tela estreita: barra compacta para sobrar espaço para os cards */
+    @media (max-width: 1280px) {
+      .wrap.top .brand, .wrap.bottom .brand, .wrap.top .sync-info, .wrap.bottom .sync-info,
+      .wrap.top .ctrls .syncbtn .sl, .wrap.bottom .ctrls .syncbtn .sl { display: none; }
+      .wrap.top .ctrls .syncbtn, .wrap.bottom .ctrls .syncbtn { padding: 0 8px; }
+    }
+    @media (max-width: 900px) {
+      .wrap.top .xp, .wrap.bottom .xp, .wrap.top .ctrls .soc, .wrap.bottom .ctrls .soc, .wrap.top .ctrls .sep, .wrap.bottom .ctrls .sep { display: none; }
+    }
+
+    .speed { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin: 6px 0 10px; }
+    .speed div { background: rgba(255,255,255,.06); border-radius: 8px; padding: 6px; text-align: center; }
+    .speed small { display: block; font-size: 10px; opacity: .7; }
+    .speed b { font-size: 16px; color: #00e5ff; }
+    .panel .ghost { background: rgba(255,255,255,.1); color: #fff; box-shadow: none; }
+
     .coins { --c: #ffd60a; cursor: default; }
     .level { --c: #ff3cac; cursor: default; }
 
@@ -266,6 +296,9 @@
 
   let data = null, settings = {}, session = null, collapsed = false, hiddenToday = false, panelOpen = null, update = null;
   let creator = {}; // { youtube, instagram, donate } – booleans publicados pelo SW
+  let speed = null;  // último teste de velocidade (storage.local.speedTest)
+  let autoMsg = "";
+  let actsJob = null; // atividades automáticas em andamento (storage.session.autoActivities)  // resposta do SW ao pedir para começar (ex.: "pesquisas de hoje já completas")
 
   const YT_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M9.5 7.8v8.4l7-4.2z"/></svg>`;
   const IG_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="5"/><circle cx="12" cy="12" r="3.6"/><circle cx="17" cy="7" r="1" fill="#fff" stroke="none"/></svg>`;
@@ -281,9 +314,9 @@
   let syncState = "idle", syncBaseline = null, syncTimer = null;
 
   function syncButton(label = "Sincronizar") {
-    if (syncState === "syncing") return `<button class="syncbtn spin" data-act="sync" title="Lendo seus pontos no Rewards…"><span class="ic">🔄</span>Sincronizando…</button>`;
-    if (syncState === "ok") return `<button class="syncbtn ok" data-act="sync" title="Dados atualizados"><span class="ic">✔</span>Atualizado!</button>`;
-    return `<button class="syncbtn" data-act="sync" title="Buscar agora seus pontos e tarefas no Rewards"><span class="ic">🔄</span>${esc(label)}</button>`;
+    if (syncState === "syncing") return `<button class="syncbtn spin" data-act="sync" title="Lendo seus pontos no Rewards…"><span class="ic">🔄</span><span class="sl">Sincronizando…</span></button>`;
+    if (syncState === "ok") return `<button class="syncbtn ok" data-act="sync" title="Dados atualizados"><span class="ic">✔</span><span class="sl">Atualizado!</span></button>`;
+    return `<button class="syncbtn" data-act="sync" title="Buscar agora seus pontos e tarefas no Rewards"><span class="ic">🔄</span><span class="sl">${esc(label)}</span></button>`;
   }
 
   function finishSync(ok) {
@@ -369,7 +402,15 @@
     let html = `
       <div class="logo">${joystickSvg("rmbrPadBar")}<span class="brand"><span class="w">Rewards</span><span class="maxcol"><span class="max">Max</span><span class="gresk">Gresk</span></span></span></div>
       <div class="score" title="Tarefas do dia concluídas"><small>HOJE</small><b>${doneCount}/${goals.length}</b></div>
-      ${xpBar(synced, sp, sMax, ds, xboxDone, ma, [edge && { pts: edge.todayPoints, done: edgeDone, lbl: "Edge" }, app && { pts: app.todayPoints, done: appDone, lbl: "App Bing" }])}`;
+      ${xpBar(synced, sp, sMax, ds, xboxDone, ma, [edge && { pts: edge.todayPoints, done: edgeDone, lbl: "Edge" }, app && { pts: app.todayPoints, done: appDone, lbl: "App Bing" }])}
+      <div class="chipsbox" id="chipsbox"><button class="nav prev" data-act="chips-prev" title="Ver os cards anteriores">‹</button><div class="chips" id="chips">`;
+
+    // Modo automático (pedido do usuário 2026-12-03): liga/desliga e começa as pesquisas pela barra
+    const autoOn = settings.autoSearch === true;
+    html += running || actsJob
+      ? chip({ id: "p-auto", cls: "running", color: "#00e5ff", ico: "🤖", lbl: "Modo automático", val: "Rodando", title: "Pesquisas automáticas em andamento – clique para parar" })
+      : chip({ id: "p-auto", cls: autoOn ? "done" : "", color: autoOn ? "#39ff14" : "#8a84a8", ico: "🤖", lbl: "Modo automático", val: autoOn ? "Ligado" : "Desligado",
+          title: autoOn ? "Clique para começar as pesquisas ou desligar" : "Clique para ligar o modo automático" });
 
     if (update?.available) {
       html += chip({ id: "update", cls: "alert", color: "#ff3cac", ico: "🚀", lbl: "Nova versão", val: `Atualizar p/ ${update.latest}`, title: "Clique para ver como atualizar a extensão" });
@@ -386,7 +427,8 @@
     html += chip({ id: "dailyset", cls: dsDone ? "done" : "todo", ico: "📅", lbl: "Daily Set", val: ds.total ? `${ds.completed}/${ds.total}` : "–", meter: pct(ds.completed, ds.total), title: "Clique para ver as 3 atividades de hoje" });
 
     if (ma) {
-      html += chip({ id: "more", cls: maDone ? "done" : "todo", color: "#00e5ff", ico: "⭐", lbl: "Mais atividades", val: `${ma.completed}/${ma.total}`, meter: pct(ma.completed, ma.total), title: `Atividades extras do Rewards: ${ma.pointsEarned}/${ma.pointsMax} pts. Clique para ver a lista` });
+      html += chip({ id: "more", cls: actsJob ? "running" : maDone ? "done" : "todo", color: "#00e5ff", ico: "⭐", lbl: actsJob ? "Fazendo sozinho…" : "Mais atividades",
+        val: actsJob ? `${actsJob.done}/${actsJob.titles.length}` : `${ma.completed}/${ma.total}`, meter: pct(ma.completed, ma.total), title: `Atividades extras do Rewards: ${ma.pointsEarned}/${ma.pointsMax} pts. Clique para ver a lista` });
     }
 
     if (bing) {
@@ -408,6 +450,12 @@
         title: "Clique para entender a série e os selos" });
     }
 
+    // Edge: o painel do Bing não traz as séries (Bing, Edge, app) — avisa em vez de sumir com elas (erro 31)
+    const inEdge = !!navigator.userAgentData?.brands?.some(b => /Edge/i.test(b.brand));
+    if ((data.syncVia === "bing" || (inEdge && data.syncVia !== "rewards")) && !bing && !edge && !app) {
+      html += chip({ id: "p-limited", color: "#8a84a8", ico: "🔥", lbl: "Séries Bing · Edge · app", val: "ver no Rewards", title: "No Edge a extensão não consegue ler essas missões. Clique para entender" });
+    }
+
     html += chip({ id: "p-xbox", cls: xboxDone ? "done" : "todo", ico: "🎮", lbl: "Xbox Daily Play", val: xboxDone ? "Feito" : "Jogar 15 min", title: "Clique para ver como fazer e marcar" });
 
     const claim = data.pointsToClaim;
@@ -427,19 +475,25 @@
       meter: level === "ouro" ? 100 : lp ? pct(lp.current, lp.max) : null, title: "Pontos do mês para o próximo nível"
     });
 
+    html += `</div><button class="nav next" data-act="chips-next" title="Ver os próximos cards">›</button></div>`;
+
     const err = data.syncError && !data.needsLogin;
     html += `<div class="ctrls">
       <span class="sync-info ${err ? "err" : ""}" title="${esc(data.syncError || "")}">${err ? "⚠️ " : ""}<span class="long">Sincronizado </span>${ago(data.lastSync)}</span>
       ${syncButton()}
       ${socialButtons()}
+      <button class="btn" data-act="p-speed" title="Testar a velocidade da internet">📶</button>
       <button class="btn" data-act="options" title="Configurações">⚙️</button>
       <button class="btn min" data-act="collapse" title="Minimizar (vira um botão de controle no canto)">–</button>
     </div>`;
 
+    const prevScroll = $("chips")?.scrollLeft || 0;   // re-render não pode voltar a rolagem para o começo
     $("bar").innerHTML = html;
+    if ($("chips")) $("chips").scrollLeft = prevScroll;
+    updateNav();
     applyBubblePos();
 
-    renderPanel(ds, ma, { edge, edgeDone, app, appDone, xboxDone });
+    renderPanel(ds, ma, { edge, edgeDone, app, appDone, xboxDone, running, sDone, autoOn });
 
     const pending = goals.length - doneCount + (claim?.points > 0 ? 1 : 0);
     const dot = $("dot");
@@ -487,6 +541,65 @@
         Se pular um dia, aquela série recomeça.</p>
         ${syncButton("Sincronizar")}`;
     }
+    if (kind === "search") {
+      return `${head("🔎 Pesquisas no Bing")}
+        <p>A <b>busca automática está desligada</b> (reinstalar a extensão apaga as configurações).
+        Ligando, eu faço as pesquisas de hoje no Bing sozinho, devagar, como uma pessoa.</p>
+        <p>⚠️ A Microsoft proíbe automação: existe risco de bloqueio da conta. Se preferir, pesquise você mesmo.</p>
+        <button class="syncbtn" data-act="search-on">⚡ Ligar e começar</button>
+        <button class="syncbtn ghost" data-act="open-bing">🔎 Só abrir o Bing (pesquiso eu)</button>`;
+    }
+    if (kind === "auto") {
+      const msg = autoMsg ? `<p>ℹ️ ${esc(autoMsg)}</p>` : "";
+      if (actsJob && !ctx.running) {
+        return `${head("🤖 Modo automático")}
+          <div class="item"><span class="n">⭐</span><span class="t">Fazendo as Mais atividades: ${actsJob.done} de ${actsJob.titles.length}<small>numa aba do Rewards em segundo plano</small></span></div>
+          <p>Pode continuar usando o navegador. A aba fecha sozinha no fim.</p>`;
+      }
+      if (ctx.running) {
+        return `${head("🤖 Modo automático")}
+          <div class="item"><span class="n">🔎</span><span class="t">Pesquisando: ${session.index} de ${session.total}<small>${session.index > 0 ? `última: "${esc(session.terms[session.index - 1])}"` : "abrindo o Bing…"}</small></span></div>
+          <p>Pode continuar usando o navegador. Não feche a aba do Bing que eu abri.</p>
+          <button class="syncbtn ghost" data-act="search-stop">⏹ Parar as pesquisas</button>`;
+      }
+      if (ctx.autoOn) {
+        return `${head("🤖 Modo automático")}
+          <div class="item ok"><span class="n">✔</span><span class="t">Ligado<small>${ctx.sDone ? "pesquisas de hoje já completas" : "eu faço as pesquisas de hoje no Bing, devagar, como uma pessoa"} · também faço as Mais atividades</small></span></div>
+          ${msg}
+          <button class="syncbtn" data-act="search-start">▶ Começar as pesquisas agora</button>
+          <button class="syncbtn ghost" data-act="auto-off">⏸ Desligar o modo automático</button>`;
+      }
+      return `${head("🤖 Modo automático")}
+        <div class="item"><span class="n">⏸</span><span class="t">Desligado<small>as pesquisas ficam por sua conta</small></span></div>
+        <p>Ligando, eu faço as pesquisas de hoje no Bing sozinho (abro uma aba, digito letra por letra e espero entre uma e outra)
+        e também as <b>Mais atividades</b> pendentes.</p>
+        <p>⚠️ A Microsoft proíbe automação: existe risco de bloqueio da conta.</p>
+        <button class="syncbtn" data-act="search-on">⚡ Ligar e começar agora</button>
+        <button class="syncbtn ghost" data-act="auto-on">Só ligar (começo depois)</button>`;
+    }
+    if (kind === "limited") {
+      return `${head("🔥 Séries: Bing, Edge e app")}
+        <p>No <b>Microsoft Edge</b>, a Microsoft proíbe extensões no site do Rewards. Por isso aqui eu leio seus pontos
+        pelo painel do Bing, que <b>não informa</b> as séries (Série Bing, minutos no Edge, check-in no app), o nível e os bônus.</p>
+        <p>As missões continuam valendo normalmente. Para ver o progresso delas, abra o Rewards ou use a extensão no <b>Chrome</b>,
+        que mostra tudo.</p>
+        <button class="syncbtn" data-act="open-rewards">🏆 Abrir o Rewards</button>`;
+    }
+    if (kind === "speed") {
+      const st = speed;
+      const busy = st?.status === "running" && Date.now() - Date.parse(st.at) < 60000;
+      const phase = { ping: "medindo o ping…", download: "medindo o download…", upload: "medindo o upload…" }[st?.phase] || "…";
+      const v = (x, u) => (x != null ? `${x}<small>${u}</small>` : "–");
+      return `${head("📶 Velocidade da internet")}
+        <div class="speed">
+          <div><small>⬇ Download</small><b>${v(st?.down, "Mbps")}</b></div>
+          <div><small>⬆ Upload</small><b>${v(st?.up, "Mbps")}</b></div>
+          <div><small>⏱ Ping</small><b>${v(st?.ping, "ms")}</b></div>
+        </div>
+        <p>${busy ? `Testando: ${phase}` : st?.status === "error" ? `⚠️ ${esc(st.error)}` : st?.status === "done" ? `Medido ${ago(st.at)}.` : "Ainda não testada."}
+        Usa o servidor de teste da Cloudflare e gasta até ~70 MB de internet.</p>
+        <button class="syncbtn" data-act="speed-run" ${busy ? "disabled" : ""}>${busy ? "⏳ Testando…" : "▶ Testar agora"}</button>`;
+    }
     if (kind === "xbox") {
       return `${head("🎮 Xbox Daily Play")}
         <p>Jogue <b>qualquer jogo do Game Pass por 15 min</b> no console ou no app Xbox do PC (~10 pts).
@@ -509,6 +622,8 @@
         <h4>⭐ Mais atividades <button class="x" data-act="ds-close" title="Fechar">✕</button></h4>
         <p>Atividades extras do Rewards ("Continuar ganhando"). Clique em <b>Fazer</b>: abro a página Ganhar
         com o cartão destacado. Clique nele lá e faça a atividade (é o clique no Rewards que conta).</p>
+        ${actsJob ? `<p>🤖 Fazendo sozinho: ${actsJob.done} de ${actsJob.titles.length}…</p>`
+          : ma.completed < ma.total ? `<button class="syncbtn" data-act="acts-run">🤖 Fazer todas sozinho</button>${autoMsg ? `<p>ℹ️ ${esc(autoMsg)}</p>` : ""}` : ""}
         ${ma.items.map((it, i) => `
           <div class="item ${it.complete ? "ok" : ""}">
             <span class="n">${it.complete ? "✔" : i + 1}</span>
@@ -632,6 +747,28 @@
   });
   window.addEventListener("resize", applyBubblePos);
 
+  // ---------- Rolagem dos cards ----------
+  function updateNav() {
+    const c = $("chips"), box = $("chipsbox");
+    if (!c || !box) return;
+    box.classList.toggle("over", c.scrollWidth > c.clientWidth + 2);
+    box.querySelector(".prev").disabled = c.scrollLeft <= 2;
+    box.querySelector(".next").disabled = c.scrollLeft + c.clientWidth >= c.scrollWidth - 2;
+  }
+  const barEl = $("bar");
+  barEl.addEventListener("scroll", updateNav, true);      // scroll não borbulha: captura
+  // Rodinha do mouse (para cima/baixo) rola os cards para os lados
+  barEl.addEventListener("wheel", (e) => {
+    const c = $("chips");
+    if (!c || !e.target.closest?.("#chipsbox") || c.scrollWidth <= c.clientWidth) return;
+    const d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (!d) return;
+    c.scrollLeft += d;
+    e.preventDefault();
+    updateNav();
+  }, { passive: false });
+  window.addEventListener("resize", updateNav);
+
   // ---------- Ações ----------
   root.addEventListener("click", async (e) => {
     if (e.target.closest("#bubble")) {
@@ -642,12 +779,58 @@
     const el = e.target.closest("[data-act]");
     if (!el) return;
     switch (el.dataset.act) {
-      case "search": send({ type: "START_SEARCHES" }); break;
+      case "search":
+        // Busca automática desligada: explica e pergunta (antes abria o Bing calado e parecia quebrado)
+        if (settings.autoSearch !== true) { panelOpen = "p-search"; render(); }
+        else send({ type: "START_SEARCHES" });
+        break;
+      case "search-on": {
+        await send({ type: "ENABLE_AUTOSEARCH" });
+        const res = await send({ type: "START_SEARCHES" });
+        autoMsg = res?.message || res?.error || "";
+        if (!/já completas/.test(autoMsg)) panelOpen = null;
+        render();
+        break;
+      }
+      case "search-start": {
+        const res = await send({ type: "START_SEARCHES" });
+        autoMsg = res?.message || res?.error || "";
+        if (!/já completas/.test(autoMsg)) panelOpen = null;
+        render();
+        break;
+      }
+      case "search-stop": send({ type: "STOP_SEARCHES" }); break;
+      case "acts-run": {
+        const res = await send({ type: "START_ACTIVITIES" });
+        if (res?.needsOptIn) panelOpen = "p-auto";
+        autoMsg = res?.needsOptIn ? "" : (res?.message || res?.error || "");
+        render();
+        break;
+      }
+      case "auto-on": send({ type: "ENABLE_AUTOSEARCH" }); break;
+      case "auto-off": send({ type: "DISABLE_AUTOSEARCH" }); break;
+      case "open-bing":
+        panelOpen = null;
+        render();
+        send({ type: "OPEN_BING" });
+        break;
+      case "speed-run": send({ type: "SPEED_TEST" }); break;
+      case "chips-prev": case "chips-next": {
+        const c = $("chips");
+        if (c) {
+          const before = c.scrollLeft, step = (el.dataset.act === "chips-next" ? 1 : -1) * Math.max(120, c.clientWidth * 0.7);
+          c.scrollBy({ left: step, behavior: "smooth" });
+          // Se o navegador não animou (ex.: "reduzir movimento"), rola direto
+          setTimeout(() => { if (c.scrollLeft === before) c.scrollLeft = before + step; updateNav(); }, 450);
+        }
+        break;
+      }
       case "dailyset":
         panelOpen = panelOpen === "ds" ? null : "ds";
         render();
         break;
-      case "p-edge": case "p-app": case "p-streak": case "p-xbox":
+      case "p-edge": case "p-app": case "p-streak": case "p-xbox": case "p-speed": case "p-auto": case "p-limited":
+        autoMsg = "";
         panelOpen = panelOpen === el.dataset.act ? null : el.dataset.act;
         render();
         break;
@@ -670,7 +853,7 @@
         if (it && !it.complete) send({ type: "OPEN_DAILYSET", section: "more", index: Number(el.dataset.index), title: it.title });
         break;
       }
-      case "claim": send({ type: "OPEN_DASHBOARD" }); break;
+      case "claim": case "open-rewards": send({ type: "OPEN_DASHBOARD" }); break;
       case "login": send({ type: "OPEN_LOGIN" }); break;
       case "sync": startSync(); break;
       case "options": send({ type: "OPEN_OPTIONS" }); break;
@@ -690,7 +873,8 @@
   // ---------- Dados ----------
   async function load() {
     try {
-      const local = await chrome.storage.local.get(["rewardsData", "settings", "overlayCollapsed", "overlayHiddenDate", "overlayBubblePos", "updateInfo", "creatorLinks"]);
+      const local = await chrome.storage.local.get(["rewardsData", "settings", "overlayCollapsed", "overlayHiddenDate", "overlayBubblePos", "updateInfo", "creatorLinks", "speedTest"]);
+      speed = local.speedTest || null;
       creator = local.creatorLinks || {};
       update = local.updateInfo || null;
       if (!drag) bubblePos = local.overlayBubblePos || null;
@@ -700,7 +884,9 @@
       collapsed = !!local.overlayCollapsed;
       hiddenToday = false; // ✕ "esconder até amanhã" foi removido na 1.1.2 (overlayHiddenDate antigo é ignorado)
       try {
-        session = (await chrome.storage.session.get("searchSession")).searchSession || null;
+        const ss = await chrome.storage.session.get(["searchSession", "autoActivities"]);
+        session = ss.searchSession || null;
+        actsJob = ss.autoActivities?.status === "running" && Date.now() - ss.autoActivities.at < 10 * 60 * 1000 ? ss.autoActivities : null;
       } catch { session = null; } // sem acesso ao storage.session neste contexto
 
       // Terminou a sincronização pedida pelo botão? (lastSync novo = ok; erro novo = falhou)

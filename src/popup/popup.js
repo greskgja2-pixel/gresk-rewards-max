@@ -116,7 +116,7 @@ function render(data) {
   } else if (data.syncError) {
     showSync(`⚠️ ${data.syncError}`, true);
   } else if (data.lastSync) {
-    showSync(`Sincronizado ${timeAgo(data.lastSync)}`);
+    showSync(`Sincronizado ${timeAgo(data.lastSync)}${data.syncVia === "bing" ? " (pelo Bing, resumido)" : ""}`);
   } else {
     showSync("Ainda não sincronizado");
   }
@@ -344,7 +344,9 @@ els.btnDoAll.addEventListener("click", async () => {
     } else {
       els.btnDoAll.textContent = "Iniciando...";
       const res = await chrome.runtime.sendMessage({ type: "START_SEARCHES" });
-      els.searchStatus.textContent = res?.success ? (res.message || "") : `⚠️ ${res?.error || "Erro – tente novamente"}`;
+      document.getElementById("searchOptIn").hidden = !res?.needsOptIn;
+      if (res?.needsOptIn) els.searchStatus.textContent = "";
+      else els.searchStatus.textContent = res?.success ? (res.message || "") : `⚠️ ${res?.error || "Erro – tente novamente"}`;
     }
   } catch (err) {
     console.error(err);
@@ -353,6 +355,43 @@ els.btnDoAll.addEventListener("click", async () => {
   await loadData();
   els.btnDoAll.disabled = false;
 });
+
+// Busca automática desligada: o usuário escolhe ligar (com o aviso de risco) ou pesquisar sozinho
+document.getElementById("btnOptInYes").addEventListener("click", async () => {
+  document.getElementById("searchOptIn").hidden = true;
+  await chrome.runtime.sendMessage({ type: "ENABLE_AUTOSEARCH" });
+  els.btnDoAll.click();
+});
+document.getElementById("btnOptInBing").addEventListener("click", async () => {
+  await chrome.runtime.sendMessage({ type: "OPEN_BING" });
+  window.close();
+});
+
+// ======================
+// Velocidade da internet
+// ======================
+const SPEED_PHASES = { ping: "medindo o ping", download: "medindo o download", upload: "medindo o upload" };
+function renderSpeed(st) {
+  const txt = document.getElementById("speedText");
+  const btn = document.getElementById("btnSpeed");
+  const running = st?.status === "running" && Date.now() - Date.parse(st.at) < 60000;
+  btn.disabled = running;
+  btn.textContent = running ? "Testando…" : st?.status === "done" ? "Testar de novo" : "Testar velocidade";
+  txt.classList.toggle("error", st?.status === "error");
+  if (running) txt.textContent = `📶 Testando: ${SPEED_PHASES[st.phase] || "…"}`;
+  else if (st?.status === "done") {
+    txt.textContent = `📶 ⬇ ${st.down} Mbps · ⬆ ${st.up} Mbps · ${st.ping} ms`;
+    txt.title = `Medido ${timeAgo(st.at)} pela Cloudflare`;
+  } else if (st?.status === "error") txt.textContent = `📶 ${st.error}`;
+  else txt.textContent = "📶 Internet: ainda não testada";
+}
+document.getElementById("btnSpeed").addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "SPEED_TEST" }).catch(() => {});
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.speedTest) renderSpeed(changes.speedTest.newValue);
+});
+chrome.storage.local.get("speedTest").then(r => renderSpeed(r.speedTest));
 
 // Clique em "Daily Set": abre o Rewards com o próximo cartão pendente destacado
 els.taskList.addEventListener("click", async (e) => {

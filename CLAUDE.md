@@ -48,6 +48,7 @@ Usuário tem Xbox Series X + Game Pass compartilhada.
 | `src/login/*` | tela "Fazer login" (pt-BR); botão leva ao dashboard na mesma aba | ok |
 | `src/utils/storage.js` | cache local, virada de dia, streak, `applyDashboardSnapshot` | ok |
 | `src/utils/search-engine.js` | gerador de termos realistas (templates pt-BR + listas), evita repetidos de 7 dias | ok |
+| `src/utils/speedtest.js` | teste de velocidade (só SW): ping/download/upload na Cloudflare → `storage.local.speedTest` | ✅ 1.4.0 |
 | `src/utils/helpers.js` | datas LOCAIS, `rewardsDateKey()` (MM/DD/YYYY) | ok |
 
 ### Fluxo de sincronização
@@ -60,6 +61,27 @@ Usuário tem Xbox Series X + Game Pass compartilhada.
    fecha a aba de sync e manda `DATA_UPDATED` para o popup.
 5. Timeout 45 s → assume deslogado (a aba foi para `login.live.com`, onde não rodamos) e transforma
    a aba de sync na tela `src/login/login.html`.
+
+### Sincronização no Edge (1.4.0) ✅ 2026-12-03
+- O Edge **bloqueia extensões no rewards.bing.com** (Claude in Chrome no Edge: "The extensions gallery cannot be scripted";
+  nem screenshot). Nosso content script não roda lá → o sync antigo dava timeout e mostrava "não está logado" (erro 30).
+- No www.bing.com funciona. `IS_EDGE` (SW, `navigator.userAgentData.brands` tem "Microsoft Edge") → `syncViaFlyout()`:
+  1) `fetch` direto do SW em `www.bing.com/rewards/panelflyout?partnerId=BrowserExtensions` ⚠️ (não testado se o Edge manda os
+  cookies); 2) senão pede `REQUEST_FLYOUT` a uma aba do Bing aberta ou abre uma em segundo plano (espera até 30 s e fecha).
+  ✅ Testado no Edge do usuário: o fetch na mesma origem do bing.com devolve `flyoutViewModel` com saldo 8700, PCSearch 15/15,
+  Daily Set e Mais atividades. `parsePanelFlyout()` no parser; nível, séries por parceiro e bônus não vêm (o SW mantém os antigos).
+- ❌ O panelflyout **não traz** as séries por parceiro (Série Bing, minutos no Edge, check-in do app), nível nem bônus
+  (conferido no Edge 2026-12-03: só `streakPromotion` = série diária 3, `streakBonusPromotions` 3/3 e 0/5, `dailyCheckInPromotion`
+  0/12 `edgedailystreak`). Por isso, antes do painel, o SW tenta `fetch` direto de `rewards.bing.com/dashboard` e `/earn`
+  ❌ 2026-12-03: no Edge do usuário NÃO funcionou (a barra ficou com o card cinza = `syncVia` "bing"); mantido como tentativa barata. `rewardsData.syncVia` = "rewards" | "bing". Com "bing" e sem
+  séries, a barra mostra o card cinza **"Séries Bing · Edge · app – ver no Rewards"** (`p-limited`) e o popup diz "(pelo Bing, resumido)".
+- No Edge, recarregar a extensão (`onInstalled` reason "update") já sincroniza sozinho; o card `p-limited` também aparece no Edge
+  enquanto `syncVia` não for "rewards" (dado antigo sem `syncVia` deixava a barra sem aviso — visto pelo usuário 2026-12-03).
+- Logoff só no rewards.bing.com não desloga o bing.com: o painel do Bing continua respondendo e a extensão segue "conectada"
+  (as pesquisas no Bing continuam valendo para a conta).
+- Login no Edge: `START_LOGIN` guarda `loginTabId`; quando essa aba chega no `rewards.bing.com/dashboard`, sincroniza pelo Bing.
+- No Edge **não dá** para: atividades automáticas (`startActivities` retorna 0), destacar cartão do Daily Set/Mais atividades.
+- Claude in Chrome também conecta no Edge do usuário ("Browser 1" em `list_connected_browsers`).
 
 ### Fluxo de login (pedido do usuário: "a extensão abre a tela de ir fazer login")
 - Deslogado é detectado no content por: path `/welcome|signin|login` ⚠️, HTTP 401/403, ou HTML no lugar de JSON.
@@ -77,12 +99,14 @@ Usuário tem Xbox Series X + Game Pass compartilhada.
   (`START_LOGIN`, direto, sem passar pela tela intermediária) e "✔ Já estou logado – reconhecer" (sincroniza).
   O link "Sincronizar" não vira mais "Fazer login". Deslogado, o site cai em `/about`.
 
-Mensagens: `START_LOGIN`, `GET_DATA`, `GET_SETTINGS`, `SYNC_NOW`, `OPEN_LOGIN`, `LOGIN_STARTED`, `DASHBOARD_FLIGHT`, `DASHBOARD_SYNC_ERROR`, `STOP_SEARCHES`, `SEARCH_TICK`,
+Mensagens: `REQUEST_FLYOUT` (SW → content no bing.com), `START_ACTIVITIES`, `ACTIVITIES_TICK`, `ACTIVITY_CLICKED`, `ACTIVITIES_DONE`, `ENABLE_AUTOSEARCH`, `DISABLE_AUTOSEARCH`, `OPEN_BING`, `SPEED_TEST`, `START_LOGIN`, `GET_DATA`, `GET_SETTINGS`, `SYNC_NOW`, `OPEN_LOGIN`, `LOGIN_STARTED`, `DASHBOARD_FLIGHT`, `DASHBOARD_SYNC_ERROR`, `STOP_SEARCHES`, `SEARCH_TICK`,
 `START_SEARCHES` (placeholder), `TASK_COMPLETED`, `OPEN_DASHBOARD` · popup escuta `DATA_UPDATED` ·
 content escuta `REQUEST_SYNC`.
 
 ### Fluxo de buscas automáticas (etapa 2)
 - Popup "Fazer tudo possível agora" → `START_SEARCHES`. Checa: sessão já rodando? `needsLogin`? `autoSearch` ligado?
+  (1.4.0) `autoSearch` desligado → responde `needsOptIn`; popup mostra caixa "Ligar e começar" / "Só abrir o Bing" com o aviso de
+  risco, e o chip Pesquisas da barra abre o painel `p-search` com os mesmos botões (`ENABLE_AUTOSEARCH` → `START_SEARCHES`).
 - Quantidade = `ceil((max - current) / 3)` do último sync; nunca sincronizado → `searchesPerDay` do nível.
 - SW abre aba do Bing (ativa) e salva `searchSession` em `chrome.storage.session`
   `{ tabId, terms, index, total, status: running|done|stopped }`.
@@ -93,6 +117,12 @@ content escuta `REQUEST_SYNC`.
   (60–200 ms, pausas ocasionais de 350–800 ms) e chama `form.requestSubmit()`. Se em 10 s não navegou,
   usa a URL `/search?q=...&form=QBLH`.
 - Fim: notificação, fecha a aba em 4 s e sincroniza o dashboard em 6 s para conferir os pontos.
+- **Mais atividades automáticas** (1.4.0, pedido do usuário): `START_SEARCHES` (e `START_ACTIVITIES`, botão "🤖 Fazer todas sozinho"
+  no painel ⭐) também abre o **/earn em segundo plano** com `storage.session.autoActivities {tabId, titles, done, status}`. A aba puxa a
+  lista (`ACTIVITIES_TICK`), espera 2,5–5 s, rola até cada cartão, espera 1,5–3,5 s, `preventDefault` + `card.click()`, avisa
+  `ACTIVITY_CLICKED` (SW abre o destino **só se for https *.bing.com** numa aba de fundo e fecha em 10–20 s), espera 6–12 s entre
+  atividades, sincroniza e manda `ACTIVITIES_DONE` (notificação + fecha a aba). Teste com mocks: node (SW e content).
+  ⚠️ Daily Set **não** entra: o clique no cartão 1 do Daily Set não marcou (2026-11-30) e os quizzes precisam de resposta.
 - Usuário fecha a aba ou clica "⏹ Parar" → `status: stopped`. Termos usados ficam em `recentSearchTerms` (7 dias).
 
 ### Barra nas páginas (overlay) — pedido do usuário 2026-11-30
@@ -150,6 +180,16 @@ content escuta `REQUEST_SYNC`.
   Nova Guia (no Edge é `ntp.msn.com` → excluído), Chrome Web Store, PDFs, sites Microsoft excluídos,
   e abas abertas antes de recarregar a extensão (precisam de F5). Explicar isso ao usuário quando
   disser "a barra não aparece".
+- **Cards roláveis** (1.4.0, pedido do usuário): chips das missões ficam em `#chipsbox > .chips` (horizontal) com setas
+  `‹ ›` (`chips-prev/next`, só aparecem se transbordar) e rodinha do mouse vira rolagem lateral. A rolagem é mantida entre
+  re-renders. Na vertical, `display: contents` (rola a barra inteira). Tela ≤ 1280 px: some o nome "REWARDS MAX", o "agora"
+  e o texto do Sincronizar; ≤ 900 px: some também o progresso do dia e os botões do criador. (Antes, em 760 px sobravam 64 px para os cards.)
+- **🤖 Modo automático** (1.4.0, pedido do usuário): 1º card da lista (`p-auto`), mostra Desligado / Ligado ✔ / Rodando.
+  Painel: desligado → "Ligar e começar agora" (`search-on`) ou "Só ligar" (`auto-on`), com aviso de risco; ligado → "Começar as
+  pesquisas agora" (`search-start`) ou "Desligar" (`DISABLE_AUTOSEARCH`); rodando → busca x/y, último termo e "⏹ Parar".
+  Se o SW responder "já completas", o painel fica aberto mostrando a mensagem.
+- **📶 Velocidade da internet** (1.4.0): botão nos controles → painel `p-speed` (download/upload/ping + "Testar agora" → `SPEED_TEST`).
+  Popup tem a linha "📶 ⬇ x Mbps · ⬆ y Mbps · z ms" com "Testar velocidade". Ver seção 10.
 - Cores: fundo roxo-escuro, borda arco-íris (#ff3cac #ffd60a #39ff14 #00e5ff #7b5cff), placar estilo fliperama.
 
 ### Atualizações pela nuvem (pedido do usuário 2026-12-01)
@@ -274,7 +314,11 @@ cartões do topo "Pontos disponíveis" e "Pronto para reivindicar" (botão Reivi
 - Clique REAL no cartão do dashboard → dispara `POST /dashboard` (server action Next.js) + abre o Bing em nova aba;
   saldo foi de 8127 → 8132 (+5, origem incerta), mas o cartão **seguia isCompleted:false** após ~10 min. ⚠️ Pendente
   confirmar se credita com atraso ou se precisa de algo mais na página do Bing.
-- Decisão: a extensão NÃO tenta creditar sozinha. Botão "Fazer" da barra abre o dashboard, abre o acordeão
+- ✅ 2026-12-03 (**Mais atividades**, não o Daily Set): `.click()` de script no cartão do /earn (com ou sem `preventDefault`)
+  dispara `POST /earn` (server action) e o Rewards marca `isCompleted: true` **na hora, sem abrir o Bing**. Testado na conta do
+  usuário em "Guardiões do kelp", "Magia do mangal" (10 pts, destino com `rnoreward`) e "Você ouviu esta citação?" (5 pts); saldo subiu.
+  Destinos são buscas no bing.com (`form=ML2UYA`/`ML2BFU`). O `self.__next_f` não existe no mundo isolado: ler pelo `fetch("/earn")`.
+- Decisão (Daily Set): a extensão NÃO tenta creditar sozinha. Botão "Fazer" da barra abre o dashboard, abre o acordeão
   e destaca o cartão; **o usuário clica** (caminho oficial). Após o clique, sincroniza em 20 s e 90 s.
 - Acordeão: `button[aria-expanded][aria-label="Definido diariamente"]` (comparação exata).
   ❌ NÃO clicar no botão com texto "Conjunto Diário…" — é o card da série e abre painel lateral.
@@ -407,6 +451,18 @@ Encontrados no esqueleto inicial (2026-11-30) — todos **corrigidos** na etapa 
     `redirect:"manual"`; `opaqueredirect` = precisa de login. **Regra: testar o fluxo deslogado de verdade e nunca
     mostrar erro cru do navegador na interface.**
 
+29. "Fazer tudo possível agora não pesquisa mais" (1.3.4): reinstalar a extensão apaga `settings` → `autoSearch` volta a `false`
+    (padrão) e o botão só abria o Bing **sem avisar** (o seletor do Bing `#sb_form_q` seguia igual, conferido 2026-12-03).
+    Corrigido (1.4.0): pergunta se quer ligar. **Regra: quando uma opção desligada bloqueia um botão, o botão explica e oferece ligar.**
+
+30. "No Edge faz login, mas ao sincronizar diz que não está logado" (1.4.0 antes da correção): o Edge proíbe extensões
+    no rewards.bing.com, então o content script nunca respondia e o timeout de 45 s virava `needsLogin`. Corrigido: no Edge
+    lê pelo panelflyout do www.bing.com. **Regra: timeout ≠ deslogado; e testar cada navegador de verdade.**
+
+31. "No Edge a barra tem poucas missões" (1.4.0): a cópia do Edge tem storage próprio e o painel do Bing não manda as séries,
+    então os cards Série Bing/Edge/App sumiam sem explicação. Agora tenta o Rewards direto e, se não der, mostra o card `p-limited`.
+    **Regra: nunca sumir com uma missão sem dizer por quê.**
+
 Regras derivadas:
 - Mudou o manifest? Conferir que todo arquivo/pasta citado existe.
 - Content script novo? Sem `import` estático.
@@ -434,6 +490,9 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
 - 2026-11-30: ler dados via JSON da página (mesma origem) em vez de raspar DOM; DOM só como fallback.
 - 2026-11-30: content script só busca e repassa o JSON cru; o parse fica num módulo puro testável.
 - 2026-11-30: `autoSearch` desligado por padrão (opt-in consciente do risco de ban).
+- 2026-12-03: teste de velocidade usa `speed.cloudflare.com/__down?bytes=` e `/__up` (CORS `*`, sem host_permission).
+  Exceção consciente à regra 5: nenhum dado do usuário vai junto (só bytes zerados); a Cloudflare vê o IP, como qualquer site.
+  Só roda quando o usuário clica. Ping = tempo da requisição − `Server-Timing cfSpeed*` (mediana de 7). ✅ Testado: 71/12,5 Mbps, 28 ms.
 - 2026-11-30: permissões mínimas — removidos `scripting`, `activeTab` e hosts `microsoft.com`/`account.microsoft.com`. Readicionar só quando uma etapa precisar.
 
 ## 11. Pendências de verificação
@@ -489,3 +548,6 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
 - 2026-12-02 (22): usuário corrigiu: app Bing não tem botão de check-in, abrir notícias conta. Ajuda corrigida; versão 1.3.2 preparada.
 - 2026-12-02 (23): app Bing segue 0/1 no Rewards; ajuda passa a usar o texto oficial da Microsoft (check-in existe). Versão 1.3.3 preparada.
 - 2026-12-03 (24): "Failed to fetch" ao reinstalar deslogado. Detecção corrigida e botões Entrar/Reconhecer no popup. Publicado como **1.3.4** (inclui a 1.3.3).
+- 2026-12-03 (25): "Fazer tudo" pergunta para ligar a busca automática (reinstalar desliga), cards da barra roláveis
+  (setas + rodinha, barra compacta em tela estreita), teste de velocidade 📶, card 🤖 Modo automático na barra, modo automático faz as Mais atividades (clique de script
+  credita, testado na conta real), sync no Edge pelo painel do Bing. Publicado como **1.4.1** (inclui tudo da 1.4.0, que não chegou a ser publicada).

@@ -174,6 +174,58 @@
     return false;
   }
 
+  /** Espera o cartão de "Mais atividades" aparecer (até ~10 s). */
+  async function findMoreActivityCard(title) {
+    const t = title.trim().toLowerCase();
+    for (let tries = 0; tries < 20; tries++) {
+      const sec = document.getElementById("moreactivities");
+      if (sec) {
+        const toggle = sec.querySelector("button[aria-expanded]");
+        if (toggle && toggle.getAttribute("aria-expanded") === "false") {
+          toggle.click();
+          await sleepMs(700);
+        }
+        const card = [...sec.querySelectorAll("a[href]")].find(a => (a.textContent || "").trim().toLowerCase().startsWith(t));
+        if (card) return card;
+      }
+      await sleepMs(500);
+    }
+    return null;
+  }
+
+  /**
+   * Modo automático: clica nas "Mais atividades" pendentes (só na aba que o SW abriu para isso).
+   * ✅ 2026-12-03: o clique (mesmo de script) dispara o POST /earn e o Rewards marca como feita.
+   * O preventDefault só impede a nova aba (o navegador bloquearia); o SW abre o destino em segundo plano.
+   */
+  async function autoActivitiesTick() {
+    if (!location.pathname.startsWith("/earn")) return;
+    let res;
+    try { res = await chrome.runtime.sendMessage({ type: "ACTIVITIES_TICK" }); } catch { return; }
+    const titles = res?.titles || [];
+    if (!titles.length) return;
+    log(`Fazendo ${titles.length} atividade(s) automaticamente`);
+    await sleepMs(2500 + Math.random() * 2500);
+    let done = 0;
+    for (const title of titles) {
+      const card = await findMoreActivityCard(title);
+      if (!card) { log("Atividade não encontrada:", title); continue; }
+      card.scrollIntoView({ behavior: "smooth", block: "center" });
+      card.classList.add("rewards-max-br-highlight");
+      await sleepMs(1500 + Math.random() * 2000);       // "lendo" o cartão
+      const destination = card.href;
+      card.addEventListener("click", e => e.preventDefault(), { once: true });
+      card.click();
+      done++;
+      chrome.runtime.sendMessage({ type: "ACTIVITY_CLICKED", title, destination }).catch(() => {});
+      await sleepMs(6000 + Math.random() * 6000);       // intervalo entre uma atividade e outra
+      card.classList.remove("rewards-max-br-highlight");
+    }
+    await sleepMs(3000);
+    await syncDashboard("depois das atividades automáticas");
+    chrome.runtime.sendMessage({ type: "ACTIVITIES_DONE", done }).catch(() => {});
+  }
+
   async function checkDailySetFocus() {
     let focus;
     try {
@@ -221,6 +273,7 @@
   }
 
   if (isRewardsDashboard) {
+    autoActivitiesTick();
     // Pequena espera aleatória: deixa a página terminar de carregar como um usuário normal.
     const wait = 1500 + Math.random() * 2500;
     setTimeout(() => syncDashboard("carregamento da página"), wait);
@@ -303,6 +356,14 @@
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    // Edge: o SW pede o painel de Rewards do Bing (mesma origem do bing.com, com os cookies do usuário)
+    if (message?.type === "REQUEST_FLYOUT" && isBing) {
+      fetch("/rewards/panelflyout?partnerId=BrowserExtensions", { credentials: "include", cache: "no-store" })
+        .then(r => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
+        .then(html => sendResponse({ html }))
+        .catch(err => sendResponse({ error: `Não consegui ler o painel do Bing (${err.message}).` }));
+      return true;
+    }
     if (message?.type === "REQUEST_SYNC" && isRewardsDashboard) {
       syncDashboard("pedido do popup").then(sendResponse);
       return true;

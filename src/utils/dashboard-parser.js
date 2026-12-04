@@ -113,6 +113,85 @@ export function parseMoreActivities(flight) {
   };
 }
 
+/**
+ * Painel de Rewards do Bing (`www.bing.com/rewards/panelflyout?partnerId=BrowserExtensions`), o mesmo que a
+ * extensão oficial mostra. Usado no **Edge**, que bloqueia extensões no rewards.bing.com (erro 30 no CLAUDE.md).
+ * ✅ 2026-12-03 (Edge do usuário): `window.flyoutViewModel = {...}` → flyoutResult.userStatus.{availablePoints,
+ * counters.PCSearch[]}, dailySetPromotions {"MM/DD/YYYY": [...]}, morePromotions[], streakPromotion.activityProgress.
+ * Não traz nível, séries por parceiro nem bônus: esses campos ficam de fora do snapshot (o SW mantém os antigos).
+ * @param {string} html  HTML da página panelflyout
+ */
+export function parsePanelFlyout(html, now = Date.now()) {
+  const text = html || "";
+  const i = text.indexOf("flyoutViewModel");
+  let vm = null;
+  if (i >= 0) {
+    const raw = objectAt(text, text.indexOf("{", i));
+    try { vm = raw ? JSON.parse(raw) : null; } catch { vm = null; }
+  }
+  const fr = vm?.flyoutResult;
+  const us = fr?.userStatus;
+  const shape = { source: "panelflyout", keys: fr ? Object.keys(fr).length : 0 };
+  if (!us || us.isRewardsUser === false || us.availablePoints == null) {
+    return { ok: false, loggedOut: true, warnings: ["panelflyout sem userStatus (deslogado?)"], shape };
+  }
+
+  const sum = arr => (Array.isArray(arr) ? arr : []).reduce(
+    (a, x) => ({ cur: a.cur + num(x?.pointProgress), max: a.max + num(x?.pointProgressMax) }), { cur: 0, max: 0 });
+  const pc = sum(us.counters?.PCSearch), mob = sum(us.counters?.MobileSearch);
+  const searchProgress = { current: pc.cur + mob.cur, max: pc.max + mob.max };
+
+  // Fim do dia do Rewards no BR: 04:00 UTC (01:00 de Brasília) — confirmado no dashboard (seção 4)
+  const d = new Date(now);
+  let dayEndsAt = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 4);
+  if (dayEndsAt <= now) dayEndsAt += 24 * 3600 * 1000;
+  const key = mmddyyyyUTC(new Date(dayEndsAt - 24 * 3600 * 1000));
+
+  const dsp = fr.dailySetPromotions || {};
+  const dsItems = dsp[key] || Object.values(dsp)[0] || [];
+  const done = x => x?.complete === true;
+  const dailySet = {
+    completed: dsItems.filter(done).length,
+    total: dsItems.length,
+    pointsEarned: dsItems.filter(done).reduce((a, x) => a + num(x.pointProgressMax), 0),
+    pointsMax: dsItems.reduce((a, x) => a + num(x.pointProgressMax), 0),
+    streakDays: 0,
+    items: dsItems.map(x => ({ title: String(x.title || ""), complete: done(x), points: num(x.pointProgressMax), url: x.destinationUrl || null }))
+  };
+
+  const moreItems = (fr.morePromotions || [])
+    .filter(x => num(x?.pointProgressMax) > 0 && x.isLocked !== true)
+    .map(x => ({ title: String(x.title || ""), description: String(x.description || ""), points: num(x.pointProgressMax), complete: done(x) }));
+  const moreActivities = moreItems.length ? {
+    completed: moreItems.filter(x => x.complete).length,
+    total: moreItems.length,
+    pointsEarned: moreItems.filter(x => x.complete).reduce((a, x) => a + x.points, 0),
+    pointsMax: moreItems.reduce((a, x) => a + x.points, 0),
+    items: moreItems
+  } : null;
+
+  const sp = fr.streakPromotion;
+  const dailyStreak = sp ? { days: num(sp.activityProgress), protectionOn: false, protectionDays: 0 } : null;
+
+  const parts = [];
+  if (searchProgress.max > 0) parts.push({ key: "search", label: "Pesquisas", earned: Math.min(searchProgress.current, searchProgress.max), max: searchProgress.max });
+  if (dailySet.pointsMax > 0) parts.push({ key: "dailyset", label: "Daily Set", earned: dailySet.pointsEarned, max: dailySet.pointsMax });
+  if (moreActivities) parts.push({ key: "more", label: "Mais atividades", earned: moreActivities.pointsEarned, max: moreActivities.pointsMax });
+  const today = parts.length ? { earned: parts.reduce((a, x) => a + x.earned, 0), max: parts.reduce((a, x) => a + x.max, 0), parts } : null;
+
+  return {
+    ok: true,
+    warnings: [],
+    shape,
+    snapshot: {
+      source: "panelflyout",
+      availablePoints: num(us.availablePoints),
+      pointsToday: today ? today.earned : null,
+      today, dayEndsAt, searchProgress, dailySet, moreActivities, dailyStreak
+    }
+  };
+}
+
 /** Lista os tipos de model presentes (para debug / aprender mudanças da Microsoft). */
 export function listModelTypes(flight) {
   const types = {};

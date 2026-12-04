@@ -1,12 +1,13 @@
 {
-  "version": "1.3.4",
+  "version": "1.4.1",
   "releasedAt": "2026-12-03",
   "notes": [
-    "Corrigido o erro \"Failed to fetch\" quando a conta não está logada no Rewards",
-    "Novos botões no popup: Entrar na minha conta Rewards e Já estou logado – reconhecer",
-    "App Bing: a ajuda agora usa as instruções oficiais da Microsoft (seção Recompensas do app → Fazer check-in)",
-    "Mostra o que o Rewards do PC está vendo (ex.: Check-in 0/1) para você saber se contou",
-    "Série diária: explicação certa dos selos (1 selo a cada 7 dias seguidos de uma série; 12 selos = +1.000 pts)"
+    "Corrigido o \"Fazer tudo possível agora\": se a busca automática estiver desligada (acontece ao reinstalar), a extensão pergunta se quer ligar",
+    "Barra: novo card 🤖 Modo automático para ligar, desligar, começar e parar as pesquisas automáticas",
+    "Modo automático agora também faz as \"Mais atividades\" sozinho (e o painel ⭐ ganhou o botão Fazer todas sozinho)",
+    "Barra: setas ‹ › e rodinha do mouse para rolar os cards das missões",
+    "Novo: teste de velocidade da internet (botão 📶 na barra e no popup)",
+    "Edge: corrigido o \"não está logado\" ao sincronizar (o Edge bloqueia extensões no site do Rewards; agora os pontos são lidos pelo Bing); quando o Edge não deixa ver as séries, a barra avisa em vez de sumir com elas"
   ],
   "download": "https://github.com/greskgja2-pixel/gresk-rewards-max/archive/refs/heads/main.zip"
 }

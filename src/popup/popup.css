@@ -556,3 +556,25 @@ body {
 .login-card[hidden] {
   display: none;
 }
+
+/* Busca automática desligada: pergunta antes de ligar */
+.optin {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+  background: rgba(251, 188, 4, 0.08);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.optin[hidden] {
+  display: none;
+}
+
+.speed-box {
+  margin-top: 4px;
+}
