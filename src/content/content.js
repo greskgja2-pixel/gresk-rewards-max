@@ -198,10 +198,61 @@
    * ✅ 2026-12-03: o clique (mesmo de script) dispara o POST /earn e o Rewards marca como feita.
    * O preventDefault só impede a nova aba (o navegador bloquearia); o SW abre o destino em segundo plano.
    */
+  let autoClicking = false;   // nossos cliques não disparam as sincronizações do clique manual
+
+  /**
+   * Daily Set automático (pedido do usuário 2026-12-04), só no /dashboard da aba que o SW abriu.
+   * Abre o acordeão "Definido diariamente" e clica em cada cartão pendente (como nas Mais atividades);
+   * o SW abre o destino numa aba de fundo e, se for quiz, o content do Bing responde (autoQuizTick).
+   */
+  async function autoDailySet(titles) {
+    log(`Daily Set automático: ${titles.length} cartão(ões)`);
+    await sleepMs(2500 + Math.random() * 2500);
+    for (const title of titles) {
+      let card = null;
+      // ✅ 2026-12-04: os cartões já ficam no DOM com o acordeão fechado (aria-expanded "false" mesmo depois do
+      // clique de script) → só clica no acordeão se não achar o cartão, para não ficar abrindo e fechando.
+      for (let tries = 0; tries < 20 && !card; tries++) {
+        const toggle = findDailySetToggle();
+        card = toggle ? findCardLink(title) : null;
+        if (card) break;
+        if (toggle?.getAttribute("aria-expanded") === "false" && tries % 4 === 0) { toggle.click(); await sleepMs(900); continue; }
+        await sleepMs(500);
+      }
+      if (!card) { log("Cartão do Daily Set não encontrado:", title); continue; }
+      card.scrollIntoView({ behavior: "smooth", block: "center" });
+      card.classList.add("rewards-max-br-highlight");
+      await sleepMs(1500 + Math.random() * 2000);
+      const destination = card.href;
+      autoClicking = true;
+      card.addEventListener("click", e => e.preventDefault(), { once: true });
+      card.click();
+      autoClicking = false;
+      chrome.runtime.sendMessage({ type: "ACTIVITY_CLICKED", kind: "dailyset", title, destination }).catch(() => {});
+      await sleepMs(8000 + Math.random() * 7000);
+      card.classList.remove("rewards-max-br-highlight");
+    }
+    let res = null;
+    try { res = await chrome.runtime.sendMessage({ type: "DAILYSET_AUTO_DONE" }); } catch { return; }
+    await sleepMs(3000);
+    if (res?.more) location.href = "/earn";           // segue para as Mais atividades na mesma aba
+    else {
+      await syncDashboard("depois do Daily Set automático");
+      chrome.runtime.sendMessage({ type: "ACTIVITIES_DONE", done: titles.length }).catch(() => {});
+    }
+  }
+
   async function autoActivitiesTick() {
-    if (!location.pathname.startsWith("/earn")) return;
+    const onEarn = location.pathname.startsWith("/earn");
+    const onDashboard = /^\/(dashboard)?\/?$/.test(location.pathname);
+    if (!onEarn && !onDashboard) return;
     let res;
     try { res = await chrome.runtime.sendMessage({ type: "ACTIVITIES_TICK" }); } catch { return; }
+    if (onDashboard) {
+      if (res?.daily?.length) await autoDailySet(res.daily);
+      else if (res?.titles?.length) location.href = "/earn";
+      return;
+    }
     const titles = res?.titles || [];
     if (!titles.length) return;
     log(`Fazendo ${titles.length} atividade(s) automaticamente`);
@@ -214,8 +265,10 @@
       card.classList.add("rewards-max-br-highlight");
       await sleepMs(1500 + Math.random() * 2000);       // "lendo" o cartão
       const destination = card.href;
+      autoClicking = true;
       card.addEventListener("click", e => e.preventDefault(), { once: true });
       card.click();
+      autoClicking = false;
       done++;
       chrome.runtime.sendMessage({ type: "ACTIVITY_CLICKED", title, destination }).catch(() => {});
       await sleepMs(6000 + Math.random() * 6000);       // intervalo entre uma atividade e outra
@@ -251,6 +304,7 @@
     // Depois que o usuário clica num cartão do Daily Set, sincroniza algumas vezes:
     // quiz só conta quando termina de responder (pode levar minutos) — 20/90 s não bastava.
     document.addEventListener("click", (e) => {
+      if (autoClicking) return;
       const a = e.target.closest?.("a[href]");
       if (!a) return;
       const isDailySet = /bing\.com\/search/.test(a.href) && /DailySet|dset|ML2X/i.test(a.href);
@@ -351,8 +405,49 @@
     await typeAndSearch(res.term);
   }
 
+  // ======================
+  // Quiz do Daily Set (só nas abas que o SW abriu para o Daily Set automático)
+  // ======================
+  // ✅ 2026-12-04 (quiz "Matrix" na conta do usuário, Chrome): o quiz é um cartão .btq_card na busca do Bing.
+  //   pergunta: .btq_card.btq_quesP com opções .btq_opt a[href] (cada resposta é um link → nova página)
+  //   resposta: .btq_card.btq_ansP (.btq_ansItem btq_correct/btq_wrong) + "Avançar" .btq_nxtQues button
+  //             (a próxima pergunta já vem escondida com .btq_hideCompulsary e aparece no clique)
+  //   última:   "Exibir resultado" .btq_viewRes a[href] → .btq_card.btq_sumP ("Você acertou 2 de 3")
+  //   Cliques de script funcionam (resposta errada também avança). Foot mostra "1/3".
+  async function autoQuizTick() {
+    let res;
+    try { res = await chrome.runtime.sendMessage({ type: "QUIZ_TICK" }); } catch { return; }
+    if (res?.action !== "quiz") return;
+    const finish = (result, quiz) => chrome.runtime.sendMessage({ type: "QUIZ_DONE", result, quiz }).catch(() => {});
+    await sleep(rnd(2500, 5000));                       // "lendo" a página
+    let sawQuiz = false;
+    for (let step = 0; step < 15; step++) {
+      const cards = [...document.querySelectorAll(".btq_card")].filter(c => !c.classList.contains("btq_hideCompulsary"));
+      const card = cards[cards.length - 1];
+      if (!card) {
+        if (step < 4) { await sleep(1500); continue; }
+        return finish(sawQuiz ? "quiz sumiu da página" : "não é quiz (só visitou)", sawQuiz);
+      }
+      sawQuiz = true;
+      if (card.classList.contains("btq_sumP")) return finish(`quiz terminado: ${card.innerText.replace(/\s+/g, " ").slice(0, 80)}`, true);
+      const opts = [...card.querySelectorAll(".btq_opt a[href]")];
+      if (card.classList.contains("btq_quesP") && opts.length) {
+        await sleep(rnd(4000, 9000));                   // "pensando" na resposta
+        opts[rnd(0, opts.length - 1)].click();          // navega para a página da resposta
+        return;
+      }
+      const result = card.querySelector(".btq_viewRes a[href]");
+      if (result) { await sleep(rnd(2500, 5000)); result.click(); return; }
+      const next = card.querySelector(".btq_nxtQues button");
+      if (next) { await sleep(rnd(3000, 6000)); next.click(); await sleep(1500); continue; }
+      await sleep(1500);
+    }
+    finish("quiz: formato desconhecido", sawQuiz);
+  }
+
   if (isBing) {
     searchTick();
+    autoQuizTick();
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {

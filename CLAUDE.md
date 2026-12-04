@@ -99,7 +99,7 @@ Usuário tem Xbox Series X + Game Pass compartilhada.
   (`START_LOGIN`, direto, sem passar pela tela intermediária) e "✔ Já estou logado – reconhecer" (sincroniza).
   O link "Sincronizar" não vira mais "Fazer login". Deslogado, o site cai em `/about`.
 
-Mensagens: `REQUEST_FLYOUT` (SW → content no bing.com), `START_ACTIVITIES`, `ACTIVITIES_TICK`, `ACTIVITY_CLICKED`, `ACTIVITIES_DONE`, `ENABLE_AUTOSEARCH`, `DISABLE_AUTOSEARCH`, `OPEN_BING`, `SPEED_TEST`, `START_LOGIN`, `GET_DATA`, `GET_SETTINGS`, `SYNC_NOW`, `OPEN_LOGIN`, `LOGIN_STARTED`, `DASHBOARD_FLIGHT`, `DASHBOARD_SYNC_ERROR`, `STOP_SEARCHES`, `SEARCH_TICK`,
+Mensagens: `DAILYSET_AUTO_DONE`, `QUIZ_TICK`, `QUIZ_DONE` (Daily Set automático), `REQUEST_FLYOUT` (SW → content no bing.com), `START_ACTIVITIES`, `ACTIVITIES_TICK`, `ACTIVITY_CLICKED`, `ACTIVITIES_DONE`, `ENABLE_AUTOSEARCH`, `DISABLE_AUTOSEARCH`, `OPEN_BING`, `SPEED_TEST`, `START_LOGIN`, `GET_DATA`, `GET_SETTINGS`, `SYNC_NOW`, `OPEN_LOGIN`, `LOGIN_STARTED`, `DASHBOARD_FLIGHT`, `DASHBOARD_SYNC_ERROR`, `STOP_SEARCHES`, `SEARCH_TICK`,
 `START_SEARCHES` (placeholder), `TASK_COMPLETED`, `OPEN_DASHBOARD` · popup escuta `DATA_UPDATED` ·
 content escuta `REQUEST_SYNC`.
 
@@ -122,7 +122,18 @@ content escuta `REQUEST_SYNC`.
   lista (`ACTIVITIES_TICK`), espera 2,5–5 s, rola até cada cartão, espera 1,5–3,5 s, `preventDefault` + `card.click()`, avisa
   `ACTIVITY_CLICKED` (SW abre o destino **só se for https *.bing.com** numa aba de fundo e fecha em 10–20 s), espera 6–12 s entre
   atividades, sincroniza e manda `ACTIVITIES_DONE` (notificação + fecha a aba). Teste com mocks: node (SW e content).
-  ⚠️ Daily Set **não** entra: o clique no cartão 1 do Daily Set não marcou (2026-11-30) e os quizzes precisam de resposta.
+  ~~Daily Set não entra~~ → **entra desde 2026-12-04** (ver abaixo).
+- **Daily Set automático** (pedido do usuário 2026-12-04): o mesmo job (`autoActivities {daily, more, titles}`) abre primeiro o
+  **/dashboard** em segundo plano; o content (`autoDailySet`) acha cada cartão pendente (`findCardLink`, o acordeão só é clicado se
+  não achar), `preventDefault` + `click()`, manda `ACTIVITY_CLICKED {kind:"dailyset"}`, espera 8–15 s; no fim `DAILYSET_AUTO_DONE`
+  e vai para o /earn (Mais atividades) ou sincroniza. O SW abre o destino numa aba de fundo e guarda em
+  `storage.session.autoQuizTabs {tabId: at}`. No Bing, `autoQuizTick` (content) pergunta `QUIZ_TICK`; se for quiz, responde
+  (opção aleatória, 4–9 s "pensando"), clica Avançar e "Exibir resultado"; ao ver `.btq_sumP` (ou se não for quiz) manda `QUIZ_DONE`
+  → SW fecha a aba e sincroniza. Abas esquecidas fecham após 4 min (`cleanupQuizTabs`). Chip 📅 mostra "Fazendo sozinho…" e o painel
+  do Daily Set tem "🤖 Fazer o Daily Set sozinho" (`acts-run`).
+  ✅ Testado: o responder percorreu o quiz real "Matrix" inteiro (3 perguntas → "Você acertou 1 de 3") com cliques de script; SW com mocks.
+  ⚠️ **Não confirmado que credita**: no dia do teste o Daily Set já estava feito. Conferir no próximo dia com itens pendentes
+  (o clique no cartão do /dashboard deve disparar `POST /dashboard` como no /earn; quiz com resposta errada também termina).
 - Usuário fecha a aba ou clica "⏹ Parar" → `status: stopped`. Termos usados ficam em `recentSearchTerms` (7 dias).
 
 ### Barra nas páginas (overlay) — pedido do usuário 2026-11-30
@@ -318,7 +329,13 @@ cartões do topo "Pontos disponíveis" e "Pronto para reivindicar" (botão Reivi
   dispara `POST /earn` (server action) e o Rewards marca `isCompleted: true` **na hora, sem abrir o Bing**. Testado na conta do
   usuário em "Guardiões do kelp", "Magia do mangal" (10 pts, destino com `rnoreward`) e "Você ouviu esta citação?" (5 pts); saldo subiu.
   Destinos são buscas no bing.com (`form=ML2UYA`/`ML2BFU`). O `self.__next_f` não existe no mundo isolado: ler pelo `fetch("/earn")`.
-- Decisão (Daily Set): a extensão NÃO tenta creditar sozinha. Botão "Fazer" da barra abre o dashboard, abre o acordeão
+- ✅ 2026-12-04 **Quiz do Daily Set** (`form=dsetqu`, filtro `BingQA_QuizLanding_Layout`) virou um cartão na busca do Bing:
+  `.btq_card.btq_quesP` (pergunta; respostas = `.btq_opt a[href]`, cada uma navega para a página da resposta, `FORM=BTJQOD`,
+  `rnoreward=1`) → `.btq_card.btq_ansP` (`.btq_ansItem btq_correct|btq_wrong` + botão `.btq_nxtQues button` "Avançar"; a próxima
+  pergunta já vem escondida com `.btq_hideCompulsary`) → na última, `.btq_viewRes a[href]` "Exibir resultado" → `.btq_card.btq_sumP`
+  ("Você acertou X de 3"). Rodapé `.btq_foot` = "1/3". Clique de script funciona; o clique no `<acf-button-standard>` em si não faz nada
+  (tem que ser no `<a>`/`<button>` de dentro, que fica no DOM normal, sem shadow root).
+- Decisão antiga (Daily Set, até 1.4.1): a extensão NÃO tentava creditar sozinha. Botão "Fazer" da barra abre o dashboard, abre o acordeão
   e destaca o cartão; **o usuário clica** (caminho oficial). Após o clique, sincroniza em 20 s e 90 s.
 - Acordeão: `button[aria-expanded][aria-label="Definido diariamente"]` (comparação exata).
   ❌ NÃO clicar no botão com texto "Conjunto Diário…" — é o card da série e abre painel lateral.
@@ -551,3 +568,4 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
 - 2026-12-03 (25): "Fazer tudo" pergunta para ligar a busca automática (reinstalar desliga), cards da barra roláveis
   (setas + rodinha, barra compacta em tela estreita), teste de velocidade 📶, card 🤖 Modo automático na barra, modo automático faz as Mais atividades (clique de script
   credita, testado na conta real), sync no Edge pelo painel do Bing. Publicado como **1.4.1** (inclui tudo da 1.4.0, que não chegou a ser publicada).
+- 2026-12-04 (26): modo automático faz o Daily Set (clica no /dashboard e responde o quiz no Bing). Quiz testado de ponta a ponta; crédito a conferir no próximo Daily Set pendente. Publicado como **1.4.2**.

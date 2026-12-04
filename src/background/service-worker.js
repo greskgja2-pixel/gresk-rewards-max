@@ -386,7 +386,12 @@ async function startSearchSession() {
 // "POST /earn" (server action do Next.js) e o Rewards marca isCompleted: true na hora, mesmo sem abrir o Bing.
 // Para parecer o clique de uma pessoa, depois do clique abrimos o destino (bing.com) numa aba de fundo e fechamos.
 // A aba do /earn "puxa" a lista (ACTIVITIES_TICK), igual às buscas: não depende do SW ficar vivo.
-const ACT_KEY = "autoActivities";   // chrome.storage.session { tabId, titles, done, status, at }
+// Daily Set (pedido do usuário 2026-12-04): a mesma aba começa no /dashboard, clica nos cartões pendentes do
+// Daily Set e depois vai para o /earn. O destino de cada cartão do Daily Set abre numa aba de fundo marcada em
+// QUIZ_KEY: se for quiz, o content do Bing responde sozinho (QUIZ_TICK / QUIZ_DONE).
+const ACT_KEY = "autoActivities";   // chrome.storage.session { tabId, titles, daily, more, done, status, at }
+const QUIZ_KEY = "autoQuizTabs";    // chrome.storage.session { [tabId]: abertoEm }
+const QUIZ_MAX_MS = 4 * 60 * 1000;
 const ACT_MAX_MS = 10 * 60 * 1000;
 
 async function getActivitiesJob() {
@@ -394,22 +399,52 @@ async function getActivitiesJob() {
   return job || null;
 }
 
-/** Abre o /earn em segundo plano para clicar nas atividades pendentes. Retorna quantas vai fazer. */
+/** Abre o Rewards em segundo plano para clicar no Daily Set e nas Mais atividades pendentes. Retorna quantas vai fazer. */
 async function startActivities(data) {
   if (IS_EDGE) return 0;   // o Edge bloqueia extensões no rewards.bing.com: não dá para clicar nos cartões
-  const pending = (data.moreActivities?.items || []).filter(i => !i.complete).map(i => i.title);
-  if (!pending.length) return 0;
+  const daily = (data.dailySet?.items || []).filter(i => !i.complete && i.title).map(i => i.title);
+  const more = (data.moreActivities?.items || []).filter(i => !i.complete).map(i => i.title);
+  if (!daily.length && !more.length) return 0;
   const job = await getActivitiesJob();
   if (job?.status === "running" && Date.now() - job.at < ACT_MAX_MS) return job.titles.length;
-  const tab = await chrome.tabs.create({ url: URLS.REWARDS_DASHBOARD + "earn", active: false });
-  await chrome.storage.session.set({ [ACT_KEY]: { tabId: tab.id, titles: pending, done: 0, status: "running", at: Date.now() } });
-  log(`Atividades automáticas: ${pending.length}`);
-  return pending.length;
+  const tab = await chrome.tabs.create({ url: URLS.REWARDS_DASHBOARD + (daily.length ? "dashboard" : "earn"), active: false });
+  await chrome.storage.session.set({ [ACT_KEY]: {
+    tabId: tab.id, titles: [...daily, ...more], daily, more, done: 0, status: "running", at: Date.now()
+  } });
+  log(`Atividades automáticas: ${daily.length} do Daily Set + ${more.length} Mais atividades`);
+  return daily.length + more.length;
+}
+
+async function getQuizTabs() {
+  const { [QUIZ_KEY]: tabs } = await chrome.storage.session.get(QUIZ_KEY);
+  return tabs || {};
+}
+
+/** Fecha abas de quiz esquecidas (o content não respondeu, a página mudou de formato...). */
+async function cleanupQuizTabs() {
+  const tabs = await getQuizTabs();
+  let changed = false;
+  for (const [id, at] of Object.entries(tabs)) {
+    if (Date.now() - at > QUIZ_MAX_MS) {
+      chrome.tabs.remove(Number(id)).catch(() => {});
+      delete tabs[id];
+      changed = true;
+    }
+  }
+  if (changed) await chrome.storage.session.set({ [QUIZ_KEY]: tabs });
+}
+
+async function closeQuizTab(tabId, delayMs) {
+  const tabs = await getQuizTabs();
+  delete tabs[tabId];
+  await chrome.storage.session.set({ [QUIZ_KEY]: tabs });
+  setTimeout(() => chrome.tabs.remove(tabId).catch(() => {}), delayMs);
 }
 
 async function finishActivities(job, done) {
-  await chrome.storage.session.set({ [ACT_KEY]: { ...job, done, status: "done", finishedAt: Date.now() } });
-  if (done > 0) sendNotification("Atividades feitas! ⭐", `${done} atividade(s) de "Mais atividades" concluída(s).`);
+  await chrome.storage.session.set({ [ACT_KEY]: { ...job, done: Math.max(done, job.done || 0), status: "done", finishedAt: Date.now() } });
+  done = Math.max(done, job.done || 0);
+  if (done > 0) sendNotification("Atividades feitas! ⭐", `${done} atividade(s) do Daily Set / Mais atividades feita(s). Conferindo os pontos...`);
   setTimeout(() => chrome.tabs.remove(job.tabId).catch(() => {}), 2000);
   broadcastUpdate();
 }
@@ -546,10 +581,20 @@ const handlers = {
   },
 
   async ACTIVITIES_TICK(_message, sender) {
+    cleanupQuizTabs().catch(() => {});
     const job = await getActivitiesJob();
     if (!job || job.status !== "running" || job.tabId !== sender.tab?.id) return { titles: [] };
     if (Date.now() - job.at > ACT_MAX_MS) { await finishActivities(job, job.done); return { titles: [] }; }
-    return { titles: job.titles };
+    // Jobs antigos (antes do Daily Set) só tinham "titles" = Mais atividades
+    return { daily: job.daily || [], titles: job.more || job.titles };
+  },
+
+  /** A aba terminou o Daily Set no /dashboard: não refaz se a página recarregar. */
+  async DAILYSET_AUTO_DONE(_message, sender) {
+    const job = await getActivitiesJob();
+    if (!job || job.tabId !== sender.tab?.id) return { success: false };
+    await chrome.storage.session.set({ [ACT_KEY]: { ...job, daily: [] } });
+    return { success: true, more: (job.more || []).length };
   },
 
   async ACTIVITY_CLICKED(message, sender) {
@@ -557,6 +602,19 @@ const handlers = {
     if (!job || job.tabId !== sender.tab?.id) return { success: false };
     await chrome.storage.session.set({ [ACT_KEY]: { ...job, done: job.done + 1 } });
     broadcastUpdate();
+    if (message.kind === "dailyset") {
+      // Daily Set: o destino abre numa aba de fundo que o content do Bing vai usar para responder o quiz
+      try {
+        const u = new URL(message.destination);
+        if (u.protocol === "https:" && /(^|\.)bing\.com$/.test(u.hostname)) {
+          const tab = await chrome.tabs.create({ url: u.href, active: false });
+          const tabs = await getQuizTabs();
+          tabs[tab.id] = Date.now();
+          await chrome.storage.session.set({ [QUIZ_KEY]: tabs });
+        }
+      } catch { /* destino inválido: só não abre */ }
+      return { success: true };
+    }
     // Abre o destino (só bing.com) em segundo plano, como o clique de verdade faria, e fecha depois
     let url = null;
     try {
@@ -567,6 +625,25 @@ const handlers = {
       const tab = await chrome.tabs.create({ url, active: false });
       setTimeout(() => chrome.tabs.remove(tab.id).catch(() => {}), randomInt(10000, 20000));
     }
+    return { success: true };
+  },
+
+  /** Aba do Bing pergunta se deve responder o quiz (só as abas abertas pelo Daily Set automático). */
+  async QUIZ_TICK(_message, sender) {
+    const tabs = await getQuizTabs();
+    const at = tabs[sender.tab?.id];
+    if (!at || Date.now() - at > QUIZ_MAX_MS) return { action: "none" };
+    return { action: "quiz" };
+  },
+
+  async QUIZ_DONE(message, sender) {
+    const tabId = sender.tab?.id;
+    const tabs = await getQuizTabs();
+    if (!tabs[tabId]) return { success: false };
+    log(`Daily Set: ${message.result || "fim"}`);
+    await closeQuizTab(tabId, message.quiz ? randomInt(3000, 6000) : randomInt(6000, 14000));
+    // O quiz só conta quando termina: confere os pontos daqui a pouco
+    if (message.quiz) setTimeout(() => syncNow().catch(() => {}), 8000);
     return { success: true };
   },
 

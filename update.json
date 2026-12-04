@@ -1,13 +1,10 @@
 {
-  "version": "1.4.1",
-  "releasedAt": "2026-12-03",
+  "version": "1.4.2",
+  "releasedAt": "2026-12-04",
   "notes": [
-    "Corrigido o \"Fazer tudo possível agora\": se a busca automática estiver desligada (acontece ao reinstalar), a extensão pergunta se quer ligar",
-    "Barra: novo card 🤖 Modo automático para ligar, desligar, começar e parar as pesquisas automáticas",
-    "Modo automático agora também faz as \"Mais atividades\" sozinho (e o painel ⭐ ganhou o botão Fazer todas sozinho)",
-    "Barra: setas ‹ › e rodinha do mouse para rolar os cards das missões",
-    "Novo: teste de velocidade da internet (botão 📶 na barra e no popup)",
-    "Edge: corrigido o \"não está logado\" ao sincronizar (o Edge bloqueia extensões no site do Rewards; agora os pontos são lidos pelo Bing); quando o Edge não deixa ver as séries, a barra avisa em vez de sumir com elas"
+    "Modo automático agora também faz o Daily Set: clica nos cartões pendentes no Rewards e responde os quizzes sozinho numa aba do Bing em segundo plano",
+    "Painel 📅 Daily Set ganhou o botão \"🤖 Fazer o Daily Set sozinho\"; o card mostra \"Fazendo sozinho…\" enquanto roda",
+    "Novo, ainda em teste: se algum cartão do Daily Set não marcar, faça manualmente pelo botão Fazer"
   ],
   "download": "https://github.com/greskgja2-pixel/gresk-rewards-max/archive/refs/heads/main.zip"
 }

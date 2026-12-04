@@ -424,7 +424,7 @@
       ? chip({ id: "noop", cls: "running", ico: "🔎", lbl: "Pesquisando…", val: `${session.index}/${session.total}`, meter: pct(session.index, session.total), title: "Pesquisas automáticas em andamento" })
       : chip({ id: "search", cls: sDone ? "done" : "todo", ico: "🔎", lbl: "Pesquisas", val: synced ? `${sp.current}/${sMax}` : `?/${sMax}`, meter: pct(sp.current, sMax), title: sDone ? "Pesquisas de hoje completas" : "Clique para fazer as pesquisas" });
 
-    html += chip({ id: "dailyset", cls: dsDone ? "done" : "todo", ico: "📅", lbl: "Daily Set", val: ds.total ? `${ds.completed}/${ds.total}` : "–", meter: pct(ds.completed, ds.total), title: "Clique para ver as 3 atividades de hoje" });
+    html += chip({ id: "dailyset", cls: dsDone ? "done" : actsJob?.daily?.length ? "running" : "todo", ico: "📅", lbl: actsJob?.daily?.length ? "Fazendo sozinho…" : "Daily Set", val: ds.total ? `${ds.completed}/${ds.total}` : "–", meter: pct(ds.completed, ds.total), title: "Clique para ver as 3 atividades de hoje" });
 
     if (ma) {
       html += chip({ id: "more", cls: actsJob ? "running" : maDone ? "done" : "todo", color: "#00e5ff", ico: "⭐", lbl: actsJob ? "Fazendo sozinho…" : "Mais atividades",
@@ -553,7 +553,7 @@
       const msg = autoMsg ? `<p>ℹ️ ${esc(autoMsg)}</p>` : "";
       if (actsJob && !ctx.running) {
         return `${head("🤖 Modo automático")}
-          <div class="item"><span class="n">⭐</span><span class="t">Fazendo as Mais atividades: ${actsJob.done} de ${actsJob.titles.length}<small>numa aba do Rewards em segundo plano</small></span></div>
+          <div class="item"><span class="n">⭐</span><span class="t">Fazendo Daily Set e Mais atividades: ${actsJob.done} de ${actsJob.titles.length}<small>numa aba do Rewards em segundo plano</small></span></div>
           <p>Pode continuar usando o navegador. A aba fecha sozinha no fim.</p>`;
       }
       if (ctx.running) {
@@ -646,6 +646,8 @@
       <h4>📅 Daily Set de hoje <button class="x" data-act="ds-close" title="Fechar">✕</button></h4>
       <p>Clique em <b>Fazer</b>: abro o Rewards com o cartão destacado. Clique nele lá (é o clique no
       Rewards que conta os pontos). Se for quiz ou enquete, responda.</p>
+      ${actsJob ? `<p>🤖 Fazendo sozinho em segundo plano (os quizzes são respondidos numa aba do Bing)…</p>`
+        : ds.total && ds.completed < ds.total ? `<button class="syncbtn" data-act="acts-run">🤖 Fazer o Daily Set sozinho</button>${autoMsg ? `<p>ℹ️ ${esc(autoMsg)}</p>` : ""}` : ""}
       ${list}
       ${syncButton("Já fiz? Sincronizar")}`;
   }
