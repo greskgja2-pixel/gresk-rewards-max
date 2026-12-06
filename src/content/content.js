@@ -200,6 +200,92 @@
    */
   let autoClicking = false;   // nossos cliques não disparam as sincronizações do clique manual
 
+  const autoStatus = (phase, text) => chrome.runtime.sendMessage({ type: "AUTO_STATUS", phase, text }).catch(() => {});
+
+  /** Clique de script num cartão sem abrir nova aba (o navegador bloquearia; o SW abre o destino se precisar). */
+  function scriptClick(el) {
+    autoClicking = true;
+    el.addEventListener("click", e => e.preventDefault(), { once: true });
+    el.click();
+    autoClicking = false;
+  }
+
+  /**
+   * Reivindicar os pontos pendentes (pedido do usuário 2026-12-05).
+   * ✅ 2026-12-05 na conta do usuário: <button aria-expanded> "Pronto para reivindicar 3 Reivindicar" abre um
+   * [role=dialog] "Reivindicar pontos" com o botão "3 Pendente Reivindicar pontos"; o clique (de script) faz um
+   * POST /dashboard (server action, corpo []) e o card do topo vai para 0. Fechar = button[aria-label="Fechar"].
+   */
+  async function autoClaim(points) {
+    autoStatus("claim", `Reivindicando ${points} pontos…`);
+    await sleepMs(2000 + Math.random() * 2000);
+    let ok = false, open = null;
+    for (let tries = 0; tries < 20 && !open; tries++) {
+      open = [...document.querySelectorAll("button[aria-expanded]")].find(b => /pronto para reivindicar/i.test(b.textContent || ""));
+      if (!open) await sleepMs(500);
+    }
+    if (open) {
+      if (open.getAttribute("aria-expanded") !== "true") open.click();
+      let btn = null;
+      for (let tries = 0; tries < 12 && !btn; tries++) {
+        await sleepMs(500);
+        btn = [...document.querySelectorAll("[role=dialog] button")].find(b => /reivindicar pontos/i.test(b.textContent || ""));
+      }
+      if (btn && !btn.disabled && btn.getAttribute("aria-disabled") !== "true") {
+        await sleepMs(1200 + Math.random() * 1500);
+        scriptClick(btn);
+        ok = true;
+        await sleepMs(3000);
+      }
+      document.querySelector('[role=dialog] button[aria-label="Fechar"]')?.click();
+    }
+    await chrome.runtime.sendMessage({ type: "CLAIM_DONE", ok, points }).catch(() => {});
+    await sleepMs(1500);
+  }
+
+  /**
+   * Confere no Rewards se os cartões contaram; se não, e a aba estiver em segundo plano, pede ao SW para
+   * mostrá-la por alguns segundos e clica de novo (plano B). find(title) acha o cartão na página.
+   */
+  async function verifyAndRetry(kind, label, find) {
+    autoStatus(kind, `Conferindo ${label} no Rewards…`);
+    await syncDashboard(`conferir ${label}`);
+    let res = null;
+    try { res = await chrome.runtime.sendMessage({ type: "AUTO_VERIFY", kind }); } catch { return; }
+    const pending = res?.pending || [];
+    if (!pending.length) return;
+    log(`${label}: ${pending.length} cartão(ões) não contaram, tentando de novo`);
+    const hidden = document.visibilityState === "hidden";
+    if (hidden) {
+      await chrome.runtime.sendMessage({ type: "AUTO_FOCUS" }).catch(() => {});
+      await sleepMs(2500);
+    }
+    for (const title of pending) {
+      autoStatus(kind, `Tentando de novo: ${title}`);
+      const card = await find(title);
+      if (card) {
+        scriptClick(card);
+        chrome.runtime.sendMessage({ type: "ACTIVITY_CLICKED", kind: kind === "daily" ? "dailyset" : "more", title, retry: true }).catch(() => {});
+      }
+      await sleepMs(3000 + Math.random() * 2000);
+    }
+    if (hidden) await chrome.runtime.sendMessage({ type: "AUTO_UNFOCUS" }).catch(() => {});
+    await syncDashboard(`conferir ${label} (2ª vez)`);
+  }
+
+  async function findDailySetCard(title) {
+    // ✅ 2026-12-04: os cartões já ficam no DOM com o acordeão fechado (aria-expanded "false" mesmo depois do
+    // clique de script) → só clica no acordeão se não achar o cartão, para não ficar abrindo e fechando.
+    for (let tries = 0; tries < 20; tries++) {
+      const toggle = findDailySetToggle();
+      const card = toggle ? findCardLink(title) : null;
+      if (card) return card;
+      if (toggle?.getAttribute("aria-expanded") === "false" && tries % 4 === 0) { toggle.click(); await sleepMs(900); continue; }
+      await sleepMs(500);
+    }
+    return null;
+  }
+
   /**
    * Daily Set automático (pedido do usuário 2026-12-04), só no /dashboard da aba que o SW abriu.
    * Abre o acordeão "Definido diariamente" e clica em cada cartão pendente (como nas Mais atividades);
@@ -207,31 +293,22 @@
    */
   async function autoDailySet(titles) {
     log(`Daily Set automático: ${titles.length} cartão(ões)`);
+    autoStatus("daily", `Daily Set: abrindo os cartões (${titles.length})…`);
     await sleepMs(2500 + Math.random() * 2500);
-    for (const title of titles) {
-      let card = null;
-      // ✅ 2026-12-04: os cartões já ficam no DOM com o acordeão fechado (aria-expanded "false" mesmo depois do
-      // clique de script) → só clica no acordeão se não achar o cartão, para não ficar abrindo e fechando.
-      for (let tries = 0; tries < 20 && !card; tries++) {
-        const toggle = findDailySetToggle();
-        card = toggle ? findCardLink(title) : null;
-        if (card) break;
-        if (toggle?.getAttribute("aria-expanded") === "false" && tries % 4 === 0) { toggle.click(); await sleepMs(900); continue; }
-        await sleepMs(500);
-      }
+    for (const [i, title] of titles.entries()) {
+      autoStatus("daily", `Daily Set ${i + 1}/${titles.length}: ${title}`);
+      const card = await findDailySetCard(title);
       if (!card) { log("Cartão do Daily Set não encontrado:", title); continue; }
       card.scrollIntoView({ behavior: "smooth", block: "center" });
       card.classList.add("rewards-max-br-highlight");
       await sleepMs(1500 + Math.random() * 2000);
       const destination = card.href;
-      autoClicking = true;
-      card.addEventListener("click", e => e.preventDefault(), { once: true });
-      card.click();
-      autoClicking = false;
+      scriptClick(card);
       chrome.runtime.sendMessage({ type: "ACTIVITY_CLICKED", kind: "dailyset", title, destination }).catch(() => {});
       await sleepMs(8000 + Math.random() * 7000);
       card.classList.remove("rewards-max-br-highlight");
     }
+    await verifyAndRetry("daily", "o Daily Set", findDailySetCard);
     let res = null;
     try { res = await chrome.runtime.sendMessage({ type: "DAILYSET_AUTO_DONE" }); } catch { return; }
     await sleepMs(3000);
@@ -249,33 +326,38 @@
     let res;
     try { res = await chrome.runtime.sendMessage({ type: "ACTIVITIES_TICK" }); } catch { return; }
     if (onDashboard) {
+      if (res?.claim) await autoClaim(res.claim);
       if (res?.daily?.length) await autoDailySet(res.daily);
       else if (res?.titles?.length) location.href = "/earn";
+      else if (res?.claim) {
+        autoStatus("claim", "Conferindo os pontos…");
+        await syncDashboard("depois de reivindicar");
+        chrome.runtime.sendMessage({ type: "ACTIVITIES_DONE", done: 1 }).catch(() => {});
+      }
       return;
     }
     const titles = res?.titles || [];
     if (!titles.length) return;
     log(`Fazendo ${titles.length} atividade(s) automaticamente`);
+    autoStatus("more", `Mais atividades: abrindo os cartões (${titles.length})…`);
     await sleepMs(2500 + Math.random() * 2500);
     let done = 0;
-    for (const title of titles) {
+    for (const [i, title] of titles.entries()) {
+      autoStatus("more", `Mais atividades ${i + 1}/${titles.length}: ${title}`);
       const card = await findMoreActivityCard(title);
       if (!card) { log("Atividade não encontrada:", title); continue; }
       card.scrollIntoView({ behavior: "smooth", block: "center" });
       card.classList.add("rewards-max-br-highlight");
       await sleepMs(1500 + Math.random() * 2000);       // "lendo" o cartão
       const destination = card.href;
-      autoClicking = true;
-      card.addEventListener("click", e => e.preventDefault(), { once: true });
-      card.click();
-      autoClicking = false;
+      scriptClick(card);
       done++;
       chrome.runtime.sendMessage({ type: "ACTIVITY_CLICKED", title, destination }).catch(() => {});
       await sleepMs(6000 + Math.random() * 6000);       // intervalo entre uma atividade e outra
       card.classList.remove("rewards-max-br-highlight");
     }
     await sleepMs(3000);
-    await syncDashboard("depois das atividades automáticas");
+    await verifyAndRetry("more", "as Mais atividades", findMoreActivityCard);
     chrome.runtime.sendMessage({ type: "ACTIVITIES_DONE", done }).catch(() => {});
   }
 

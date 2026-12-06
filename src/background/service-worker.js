@@ -389,7 +389,10 @@ async function startSearchSession() {
 // Daily Set (pedido do usuário 2026-12-04): a mesma aba começa no /dashboard, clica nos cartões pendentes do
 // Daily Set e depois vai para o /earn. O destino de cada cartão do Daily Set abre numa aba de fundo marcada em
 // QUIZ_KEY: se for quiz, o content do Bing responde sozinho (QUIZ_TICK / QUIZ_DONE).
-const ACT_KEY = "autoActivities";   // chrome.storage.session { tabId, titles, daily, more, done, status, at }
+// 1.4.3: também reivindica os pontos pendentes (claim) e informa o passo atual (phase/current) para a barra
+// mostrar o progresso. updatedAt muda a cada passo: job sem notícia há ACT_STALE_MS = travado (é refeito).
+const ACT_KEY = "autoActivities";   // chrome.storage.session { tabId, claim, daily, more, titles, total, done, phase, current, status, at, updatedAt }
+const ACT_STALE_MS = 150 * 1000;
 const QUIZ_KEY = "autoQuizTabs";    // chrome.storage.session { [tabId]: abertoEm }
 const QUIZ_MAX_MS = 4 * 60 * 1000;
 const ACT_MAX_MS = 10 * 60 * 1000;
@@ -399,20 +402,40 @@ async function getActivitiesJob() {
   return job || null;
 }
 
-/** Abre o Rewards em segundo plano para clicar no Daily Set e nas Mais atividades pendentes. Retorna quantas vai fazer. */
-async function startActivities(data) {
+/**
+ * Abre o Rewards em segundo plano para reivindicar os pontos pendentes e clicar no Daily Set e nas Mais
+ * atividades. only: "claim" = só reivindicar. Retorna quantas tarefas vai fazer.
+ */
+async function startActivities(data, { only } = {}) {
   if (IS_EDGE) return 0;   // o Edge bloqueia extensões no rewards.bing.com: não dá para clicar nos cartões
-  const daily = (data.dailySet?.items || []).filter(i => !i.complete && i.title).map(i => i.title);
-  const more = (data.moreActivities?.items || []).filter(i => !i.complete).map(i => i.title);
-  if (!daily.length && !more.length) return 0;
+  const claim = data.pointsToClaim?.points > 0 ? data.pointsToClaim.points : 0;
+  const daily = only === "claim" ? [] : (data.dailySet?.items || []).filter(i => !i.complete && i.title).map(i => i.title);
+  const more = only === "claim" ? [] : (data.moreActivities?.items || []).filter(i => !i.complete).map(i => i.title);
+  const total = (claim ? 1 : 0) + daily.length + more.length;
+  if (!total) return 0;
   const job = await getActivitiesJob();
-  if (job?.status === "running" && Date.now() - job.at < ACT_MAX_MS) return job.titles.length;
-  const tab = await chrome.tabs.create({ url: URLS.REWARDS_DASHBOARD + (daily.length ? "dashboard" : "earn"), active: false });
+  if (job?.status === "running") {
+    if (Date.now() - (job.updatedAt || job.at) < ACT_STALE_MS) return job.total || job.titles.length;
+    log("Atividades automáticas: job anterior travado, recomeçando");
+    chrome.tabs.remove(job.tabId).catch(() => {});
+  }
+  const tab = await chrome.tabs.create({ url: URLS.REWARDS_DASHBOARD + (claim || daily.length ? "dashboard" : "earn"), active: false });
+  const now = Date.now();
   await chrome.storage.session.set({ [ACT_KEY]: {
-    tabId: tab.id, titles: [...daily, ...more], daily, more, done: 0, status: "running", at: Date.now()
+    tabId: tab.id, claim, claimed: 0, claimDone: !claim, daily, dailyAll: daily, more, titles: [...daily, ...more], total, done: 0,
+    phase: claim ? "claim" : daily.length ? "daily" : "more", current: "Abrindo o Rewards em segundo plano…",
+    status: "running", at: now, updatedAt: now
   } });
-  log(`Atividades automáticas: ${daily.length} do Daily Set + ${more.length} Mais atividades`);
-  return daily.length + more.length;
+  log(`Atividades automáticas: ${claim ? `reivindicar ${claim} pts + ` : ""}${daily.length} do Daily Set + ${more.length} Mais atividades`);
+  return total;
+}
+
+async function updateJob(patch) {
+  const job = await getActivitiesJob();
+  if (!job) return null;
+  const next = { ...job, ...patch, updatedAt: Date.now() };
+  await chrome.storage.session.set({ [ACT_KEY]: next });
+  return next;
 }
 
 async function getQuizTabs() {
@@ -442,9 +465,15 @@ async function closeQuizTab(tabId, delayMs) {
 }
 
 async function finishActivities(job, done) {
-  await chrome.storage.session.set({ [ACT_KEY]: { ...job, done: Math.max(done, job.done || 0), status: "done", finishedAt: Date.now() } });
   done = Math.max(done, job.done || 0);
-  if (done > 0) sendNotification("Atividades feitas! ⭐", `${done} atividade(s) do Daily Set / Mais atividades feita(s). Conferindo os pontos...`);
+  await chrome.storage.session.set({ [ACT_KEY]: { ...job, done, status: "done", phase: "done", current: "", finishedAt: Date.now(), updatedAt: Date.now() } });
+  if (done > 0) {
+    const parts = [];
+    if (job.claimed) parts.push(`${job.claimed} pts reivindicados`);
+    const acts = done - (job.claim ? 1 : 0);
+    if (acts > 0) parts.push(`${acts} atividade(s) do Daily Set / Mais atividades`);
+    sendNotification("Tudo feito! ✅", `${parts.join(" e ") || `${done} tarefa(s)`}. Conferindo os pontos...`);
+  }
   setTimeout(() => chrome.tabs.remove(job.tabId).catch(() => {}), 2000);
   broadcastUpdate();
 }
@@ -585,22 +614,94 @@ const handlers = {
     const job = await getActivitiesJob();
     if (!job || job.status !== "running" || job.tabId !== sender.tab?.id) return { titles: [] };
     if (Date.now() - job.at > ACT_MAX_MS) { await finishActivities(job, job.done); return { titles: [] }; }
+    await updateJob({});
     // Jobs antigos (antes do Daily Set) só tinham "titles" = Mais atividades
-    return { daily: job.daily || [], titles: job.more || job.titles };
+    return { claim: job.claimDone ? 0 : job.claim || 0, daily: job.daily || [], titles: job.more || job.titles };
+  },
+
+  /** Passo atual do modo automático (a barra mostra o texto e faz o card piscar). */
+  async AUTO_STATUS(message, sender) {
+    const job = await getActivitiesJob();
+    if (!job || job.tabId !== sender.tab?.id) return { success: false };
+    await updateJob({ phase: message.phase || job.phase, current: String(message.text || "").slice(0, 120) });
+    broadcastUpdate();
+    return { success: true };
+  },
+
+  async CLAIM_DONE(message, sender) {
+    const job = await getActivitiesJob();
+    if (!job || job.tabId !== sender.tab?.id) return { success: false };
+    const claimed = message.ok ? Number(message.points) || job.claim : 0;
+    await updateJob({ claimDone: true, claimed, done: job.done + 1, current: claimed ? `✔ ${claimed} pontos reivindicados` : "Não consegui reivindicar" });
+    log(claimed ? `Reivindicados ${claimed} pts` : "Reivindicar: botão não encontrado");
+    broadcastUpdate();
+    return { success: true };
+  },
+
+  /** Depois de sincronizar: quais cartões ainda não foram marcados como feitos? */
+  async AUTO_VERIFY(message, sender) {
+    const job = await getActivitiesJob();
+    if (!job || job.tabId !== sender.tab?.id) return { pending: [] };
+    const data = await getData();
+    const wanted = message.kind === "daily" ? job.dailyAll || [] : job.more || [];
+    const items = message.kind === "daily" ? data.dailySet?.items || [] : data.moreActivities?.items || [];
+    const pending = wanted.filter(t => items.some(i => i.title === t && !i.complete));
+    return { pending };
+  },
+
+  /**
+   * Plano B: numa aba de fundo o clique às vezes não conta (⚠️ 2026-12-05 o job ficou parado no /dashboard
+   * sem clicar). Mostra a aba do Rewards por alguns segundos, clica de novo e volta para a aba do usuário.
+   */
+  async AUTO_FOCUS(_message, sender) {
+    const job = await getActivitiesJob();
+    if (!job || job.tabId !== sender.tab?.id) return { success: false };
+    const [prev] = await chrome.tabs.query({ active: true, windowId: sender.tab.windowId });
+    await updateJob({ prevTabId: prev?.id ?? null, current: "Conferindo: mostrando a aba do Rewards por alguns segundos…" });
+    await chrome.tabs.update(sender.tab.id, { active: true });
+    return { success: true };
+  },
+
+  async AUTO_UNFOCUS(_message, sender) {
+    const job = await getActivitiesJob();
+    if (!job || job.tabId !== sender.tab?.id) return { success: false };
+    if (job.prevTabId != null) await chrome.tabs.update(job.prevTabId, { active: true }).catch(() => {});
+    return { success: true };
+  },
+
+  async STOP_ACTIVITIES() {
+    const job = await getActivitiesJob();
+    if (job?.status === "running") {
+      await chrome.storage.session.set({ [ACT_KEY]: { ...job, status: "stopped", phase: "done", finishedAt: Date.now() } });
+      chrome.tabs.remove(job.tabId).catch(() => {});
+    }
+    broadcastUpdate();
+    return { success: true };
+  },
+
+  /** Botão "Reivindicar sozinho" da barra (não precisa do modo automático ligado: é um clique só). */
+  async START_CLAIM() {
+    const data = await resetDailyTasksIfNeeded();
+    if (data.needsLogin) return { success: false, error: "Faça login primeiro." };
+    if (IS_EDGE) return { success: false, error: "No Edge a Microsoft bloqueia extensões no site do Rewards. Reivindique pelo Chrome ou no site." };
+    if (!(data.pointsToClaim?.points > 0)) return { success: true, message: "Não há pontos para reivindicar. ✅" };
+    const n = await startActivities(data, { only: "claim" });
+    return { success: true, message: n ? "Reivindicando em segundo plano..." : "Nada para fazer." };
   },
 
   /** A aba terminou o Daily Set no /dashboard: não refaz se a página recarregar. */
   async DAILYSET_AUTO_DONE(_message, sender) {
     const job = await getActivitiesJob();
     if (!job || job.tabId !== sender.tab?.id) return { success: false };
-    await chrome.storage.session.set({ [ACT_KEY]: { ...job, daily: [] } });
+    await updateJob({ daily: [], phase: (job.more || []).length ? "more" : job.phase, current: (job.more || []).length ? "Indo para as Mais atividades…" : "Conferindo os pontos…" });
     return { success: true, more: (job.more || []).length };
   },
 
   async ACTIVITY_CLICKED(message, sender) {
     const job = await getActivitiesJob();
     if (!job || job.tabId !== sender.tab?.id) return { success: false };
-    await chrome.storage.session.set({ [ACT_KEY]: { ...job, done: job.done + 1 } });
+    if (message.retry) return { success: true };   // 2ª tentativa (plano B): já foi contada e o destino já abriu
+    await updateJob({ done: Math.min(job.done + 1, job.total || 99) });
     broadcastUpdate();
     if (message.kind === "dailyset") {
       // Daily Set: o destino abre numa aba de fundo que o content do Bing vai usar para responder o quiz

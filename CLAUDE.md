@@ -99,7 +99,7 @@ Usuário tem Xbox Series X + Game Pass compartilhada.
   (`START_LOGIN`, direto, sem passar pela tela intermediária) e "✔ Já estou logado – reconhecer" (sincroniza).
   O link "Sincronizar" não vira mais "Fazer login". Deslogado, o site cai em `/about`.
 
-Mensagens: `DAILYSET_AUTO_DONE`, `QUIZ_TICK`, `QUIZ_DONE` (Daily Set automático), `REQUEST_FLYOUT` (SW → content no bing.com), `START_ACTIVITIES`, `ACTIVITIES_TICK`, `ACTIVITY_CLICKED`, `ACTIVITIES_DONE`, `ENABLE_AUTOSEARCH`, `DISABLE_AUTOSEARCH`, `OPEN_BING`, `SPEED_TEST`, `START_LOGIN`, `GET_DATA`, `GET_SETTINGS`, `SYNC_NOW`, `OPEN_LOGIN`, `LOGIN_STARTED`, `DASHBOARD_FLIGHT`, `DASHBOARD_SYNC_ERROR`, `STOP_SEARCHES`, `SEARCH_TICK`,
+Mensagens: `AUTO_STATUS`, `CLAIM_DONE`, `AUTO_VERIFY`, `AUTO_FOCUS`, `AUTO_UNFOCUS`, `STOP_ACTIVITIES`, `START_CLAIM` (1.4.3), `DAILYSET_AUTO_DONE`, `QUIZ_TICK`, `QUIZ_DONE` (Daily Set automático), `REQUEST_FLYOUT` (SW → content no bing.com), `START_ACTIVITIES`, `ACTIVITIES_TICK`, `ACTIVITY_CLICKED`, `ACTIVITIES_DONE`, `ENABLE_AUTOSEARCH`, `DISABLE_AUTOSEARCH`, `OPEN_BING`, `SPEED_TEST`, `START_LOGIN`, `GET_DATA`, `GET_SETTINGS`, `SYNC_NOW`, `OPEN_LOGIN`, `LOGIN_STARTED`, `DASHBOARD_FLIGHT`, `DASHBOARD_SYNC_ERROR`, `STOP_SEARCHES`, `SEARCH_TICK`,
 `START_SEARCHES` (placeholder), `TASK_COMPLETED`, `OPEN_DASHBOARD` · popup escuta `DATA_UPDATED` ·
 content escuta `REQUEST_SYNC`.
 
@@ -132,8 +132,26 @@ content escuta `REQUEST_SYNC`.
   → SW fecha a aba e sincroniza. Abas esquecidas fecham após 4 min (`cleanupQuizTabs`). Chip 📅 mostra "Fazendo sozinho…" e o painel
   do Daily Set tem "🤖 Fazer o Daily Set sozinho" (`acts-run`).
   ✅ Testado: o responder percorreu o quiz real "Matrix" inteiro (3 perguntas → "Você acertou 1 de 3") com cliques de script; SW com mocks.
-  ⚠️ **Não confirmado que credita**: no dia do teste o Daily Set já estava feito. Conferir no próximo dia com itens pendentes
-  (o clique no cartão do /dashboard deve disparar `POST /dashboard` como no /earn; quiz com resposta errada também termina).
+  ✅ 2026-12-05: `.click()` de script no cartão do Daily Set (com `preventDefault`) dispara `POST /dashboard` e marca
+  `isCompleted: true` na hora (+10 cada). **Até o quiz conta só com o clique no cartão**, sem responder (testado "Ícone de Moscovo?").
+  ❌ 2026-12-05: na 1.4.2 o job real **não clicou**: a aba de fundo ficou parada no /dashboard (2 abas "Painel de Controle" sobrando no
+  Chrome do usuário) e o chip ficou "Rodando". O mesmo código rodado numa aba visível clicou e creditou. Causa exata não achada
+  (rAF parado não é: testado). Ver erro 32.
+- **1.4.3 – modo automático mais robusto + reivindicar + progresso** (pedido do usuário 2026-12-05):
+  - Job `autoActivities` ganhou `claim` (pts a reivindicar), `total`, `phase` (claim|daily|more|done), `current` (texto do passo),
+    `updatedAt` (muda a cada passo) e `dailyAll`. Job sem notícia há 150 s = travado → `startActivities` fecha a aba e recomeça;
+    a barra só mostra "rodando" se `updatedAt` < 3 min. `STOP_ACTIVITIES` (botão ⏹ Parar no painel 🤖).
+  - Content manda `AUTO_STATUS {phase,text}` antes de cada passo. Depois dos cliques: `syncDashboard` + `AUTO_VERIFY` (SW compara com
+    `rewardsData`); se algum cartão não contou **e a aba está escondida**, `AUTO_FOCUS` mostra a aba do Rewards por alguns segundos,
+    clica de novo (`ACTIVITY_CLICKED {retry:true}` não conta de novo nem reabre o destino) e `AUTO_UNFOCUS` volta para a aba do usuário.
+  - **Reivindicar** (`autoClaim`): ✅ 2026-12-05 na conta do usuário: `button[aria-expanded]` com texto "Pronto para reivindicar N" abre
+    `[role=dialog]` "Reivindicar pontos"; o botão "N Pendente Reivindicar pontos" faz `POST /dashboard` (server action, corpo `[]`) e o card
+    vai a 0 (3 pts reivindicados). Com 0 pontos o botão fica `disabled` ("Não há pontos a serem reivindicados"). Fechar =
+    `button[aria-label="Fechar"]`. Roda primeiro no job (todo "Fazer tudo"/modo automático) e pelo card 🎁 → painel `p-claim` →
+    "🤖 Reivindicar sozinho" (`START_CLAIM`, não exige o modo automático ligado). `CLAIM_DONE` grava `claimed`; o card vira "Reivindicado ✔".
+  - Barra: enquanto trabalha, o lugar do progresso do dia vira a **barra de carregamento** `autoBar` ("🤖 Fazendo sozinho", % e texto do
+    passo; pesquisas + reivindicar + Daily Set + Mais atividades); no fim "✔ Tudo feito!" verde por 15 min. O card da fase atual **pisca**
+    (`.chip.running` = animação `rmbrBlink`) e a barra rola até ele; terminado, o card fica `done` com ✔. Card 🤖 mostra "Fazendo x/y".
 - Usuário fecha a aba ou clica "⏹ Parar" → `status: stopped`. Termos usados ficam em `recentSearchTerms` (7 dias).
 
 ### Barra nas páginas (overlay) — pedido do usuário 2026-11-30
@@ -480,6 +498,13 @@ Encontrados no esqueleto inicial (2026-11-30) — todos **corrigidos** na etapa 
     então os cards Série Bing/Edge/App sumiam sem explicação. Agora tenta o Rewards direto e, se não der, mostra o card `p-limited`.
     **Regra: nunca sumir com uma missão sem dizer por quê.**
 
+32. "O Daily Set automático não fez nada" (1.4.2): o job abriu o /dashboard em segundo plano e ficou parado sem clicar (o chip
+    ficou "Rodando"; 2 abas do Rewards sobrando). O clique de script credita (testado na aba visível), então o problema é a aba de
+    fundo / o fluxo, e não deu para reproduzir no dia (Daily Set já feito). Corrigido (1.4.3) de forma defensiva: passo atual visível
+    na barra (`current`), job travado é refeito, conferência pelo Rewards depois dos cliques e plano B mostrando a aba por alguns segundos.
+    **Regra: automação em aba de fundo precisa de conferência no Rewards + progresso visível; "mandei clicar" ≠ "contou".**
+    ⚠️ Conferir no próximo Daily Set pendente qual texto a barra mostra se travar de novo.
+
 Regras derivadas:
 - Mudou o manifest? Conferir que todo arquivo/pasta citado existe.
 - Content script novo? Sem `import` estático.
@@ -569,3 +594,4 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
   (setas + rodinha, barra compacta em tela estreita), teste de velocidade 📶, card 🤖 Modo automático na barra, modo automático faz as Mais atividades (clique de script
   credita, testado na conta real), sync no Edge pelo painel do Bing. Publicado como **1.4.1** (inclui tudo da 1.4.0, que não chegou a ser publicada).
 - 2026-12-04 (26): modo automático faz o Daily Set (clica no /dashboard e responde o quiz no Bing). Quiz testado de ponta a ponta; crédito a conferir no próximo Daily Set pendente. Publicado como **1.4.2**.
+- 2026-12-05 (27): Daily Set da 1.4.2 não clicou na aba de fundo (erro 32); confirmado que o clique de script credita até o quiz. Modo automático: reivindica pontos, barra de carregamento, card da fase pisca, conferência + plano B, job travado é refeito. Publicado como **1.4.3**.

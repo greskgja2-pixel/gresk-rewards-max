@@ -102,8 +102,10 @@
     .chip.done .val::after { content: " ✔"; color: #39ff14; }
     .chip.todo { --c: #ffd60a; }
     .chip.alert { --c: #ff8a00; animation: pulse 1.4s infinite; }
-    .chip.running { --c: #00e5ff; animation: pulse 1.1s infinite; }
+    .chip.running { --c: #00e5ff; animation: rmbrBlink .9s ease-in-out infinite; }
     @keyframes pulse { 50% { box-shadow: 0 0 14px var(--c); } }
+    /* Card do que o modo automático está fazendo agora: pisca (pedido do usuário 2026-12-05) */
+    @keyframes rmbrBlink { 0%, 100% { opacity: 1; box-shadow: 0 0 14px var(--c); border-color: var(--c); } 50% { opacity: .4; box-shadow: none; } }
 
     .spacer { flex: 1; min-width: 6px; }
 
@@ -203,6 +205,15 @@
     .xp.full { border-color: #ffd60a; box-shadow: 0 0 12px rgba(255,214,10,.5); }
     .xp.full .xp-top b { color: #ffd60a; text-shadow: 0 0 8px #ffd60a; }
     .wrap.left .xp, .wrap.right .xp { width: 100%; }
+    /* Barra de carregamento do modo automático (fica no lugar do progresso do dia enquanto trabalha) */
+    .xp.autoxp { width: 230px; border-color: #00e5ff; box-shadow: 0 0 10px rgba(0,229,255,.45); cursor: pointer; }
+    .xp.autoxp .xp-bar i { background: repeating-linear-gradient(45deg,#00e5ff 0 8px,#39ff14 8px 16px); background-size: 22px 22px; animation: rmbrStripes .8s linear infinite; }
+    @keyframes rmbrStripes { to { background-position: 22px 0; } }
+    .xp.autoxp small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .xp.autoxp.fin { border-color: #39ff14; box-shadow: 0 0 12px rgba(57,255,20,.5); }
+    .xp.autoxp.fin .xp-top b { color: #39ff14; text-shadow: 0 0 8px #39ff14; }
+    .xp.autoxp.fin .xp-bar i { background: #39ff14; animation: none; }
+    @media (max-width: 900px) { .wrap.top .xp.autoxp, .wrap.bottom .xp.autoxp { display: flex; width: 170px; } }
 
     /* Barra vertical (esquerda/direita) */
     .wrap.left .bar, .wrap.right .bar {
@@ -298,7 +309,10 @@
   let creator = {}; // { youtube, instagram, donate } – booleans publicados pelo SW
   let speed = null;  // último teste de velocidade (storage.local.speedTest)
   let autoMsg = "";
-  let actsJob = null; // atividades automáticas em andamento (storage.session.autoActivities)  // resposta do SW ao pedir para começar (ex.: "pesquisas de hoje já completas")
+  let actsJob = null; // atividades automáticas em andamento (storage.session.autoActivities)
+  let actsDone = null; // último job terminado há menos de 15 min (barra "Tudo feito!" e card Reivindicado ✔)
+  const RECENT_MS = 15 * 60 * 1000;
+  let lastRunningChip = null;  // resposta do SW ao pedir para começar (ex.: "pesquisas de hoje já completas")
 
   const YT_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M9.5 7.8v8.4l7-4.2z"/></svg>`;
   const IG_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#fff" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="5"/><circle cx="12" cy="12" r="3.6"/><circle cx="17" cy="7" r="1" fill="#fff" stroke="none"/></svg>`;
@@ -399,16 +413,18 @@
     const goals = [sDone, dsDone, ...(ma ? [maDone] : []), ...(edge ? [edgeDone] : []), ...(app ? [appDone] : []), xboxDone];
     const doneCount = goals.filter(Boolean).length;
 
+    const ap = autoProgress();
     let html = `
       <div class="logo">${joystickSvg("rmbrPadBar")}<span class="brand"><span class="w">Rewards</span><span class="maxcol"><span class="max">Max</span><span class="gresk">Gresk</span></span></span></div>
       <div class="score" title="Tarefas do dia concluídas"><small>HOJE</small><b>${doneCount}/${goals.length}</b></div>
-      ${xpBar(synced, sp, sMax, ds, xboxDone, ma, [edge && { pts: edge.todayPoints, done: edgeDone, lbl: "Edge" }, app && { pts: app.todayPoints, done: appDone, lbl: "App Bing" }])}
+      ${ap ? autoBar(ap) : xpBar(synced, sp, sMax, ds, xboxDone, ma, [edge && { pts: edge.todayPoints, done: edgeDone, lbl: "Edge" }, app && { pts: app.todayPoints, done: appDone, lbl: "App Bing" }])}
       <div class="chipsbox" id="chipsbox"><button class="nav prev" data-act="chips-prev" title="Ver os cards anteriores">‹</button><div class="chips" id="chips">`;
 
     // Modo automático (pedido do usuário 2026-12-03): liga/desliga e começa as pesquisas pela barra
     const autoOn = settings.autoSearch === true;
-    html += running || actsJob
-      ? chip({ id: "p-auto", cls: "running", color: "#00e5ff", ico: "🤖", lbl: "Modo automático", val: "Rodando", title: "Pesquisas automáticas em andamento – clique para parar" })
+    html += ap?.running
+      ? chip({ id: "p-auto", cls: "running", color: "#00e5ff", ico: "🤖", lbl: "Modo automático", val: `Fazendo ${ap.done}/${ap.total}`, meter: ap.pct, title: "Trabalhando sozinho – clique para ver ou parar" })
+      : ap ? chip({ id: "p-auto", cls: "done", ico: "🤖", lbl: "Modo automático", val: "Concluído", meter: 100, title: "Terminou! Clique para ver as opções" })
       : chip({ id: "p-auto", cls: autoOn ? "done" : "", color: autoOn ? "#39ff14" : "#8a84a8", ico: "🤖", lbl: "Modo automático", val: autoOn ? "Ligado" : "Desligado",
           title: autoOn ? "Clique para começar as pesquisas ou desligar" : "Clique para ligar o modo automático" });
 
@@ -424,11 +440,12 @@
       ? chip({ id: "noop", cls: "running", ico: "🔎", lbl: "Pesquisando…", val: `${session.index}/${session.total}`, meter: pct(session.index, session.total), title: "Pesquisas automáticas em andamento" })
       : chip({ id: "search", cls: sDone ? "done" : "todo", ico: "🔎", lbl: "Pesquisas", val: synced ? `${sp.current}/${sMax}` : `?/${sMax}`, meter: pct(sp.current, sMax), title: sDone ? "Pesquisas de hoje completas" : "Clique para fazer as pesquisas" });
 
-    html += chip({ id: "dailyset", cls: dsDone ? "done" : actsJob?.daily?.length ? "running" : "todo", ico: "📅", lbl: actsJob?.daily?.length ? "Fazendo sozinho…" : "Daily Set", val: ds.total ? `${ds.completed}/${ds.total}` : "–", meter: pct(ds.completed, ds.total), title: "Clique para ver as 3 atividades de hoje" });
+    const ph = actsJob?.phase;
+    html += chip({ id: "dailyset", cls: ph === "daily" ? "running" : dsDone ? "done" : "todo", ico: "📅", lbl: ph === "daily" ? "Fazendo sozinho…" : "Daily Set", val: ds.total ? `${ds.completed}/${ds.total}` : "–", meter: pct(ds.completed, ds.total), title: "Clique para ver as 3 atividades de hoje" });
 
     if (ma) {
-      html += chip({ id: "more", cls: actsJob ? "running" : maDone ? "done" : "todo", color: "#00e5ff", ico: "⭐", lbl: actsJob ? "Fazendo sozinho…" : "Mais atividades",
-        val: actsJob ? `${actsJob.done}/${actsJob.titles.length}` : `${ma.completed}/${ma.total}`, meter: pct(ma.completed, ma.total), title: `Atividades extras do Rewards: ${ma.pointsEarned}/${ma.pointsMax} pts. Clique para ver a lista` });
+      html += chip({ id: "more", cls: ph === "more" ? "running" : maDone ? "done" : "todo", color: "#00e5ff", ico: "⭐", lbl: ph === "more" ? "Fazendo sozinho…" : "Mais atividades",
+        val: `${ma.completed}/${ma.total}`, meter: pct(ma.completed, ma.total), title: `Atividades extras do Rewards: ${ma.pointsEarned}/${ma.pointsMax} pts. Clique para ver a lista` });
     }
 
     if (bing) {
@@ -459,9 +476,14 @@
     html += chip({ id: "p-xbox", cls: xboxDone ? "done" : "todo", ico: "🎮", lbl: "Xbox Daily Play", val: xboxDone ? "Feito" : "Jogar 15 min", title: "Clique para ver como fazer e marcar" });
 
     const claim = data.pointsToClaim;
-    if (claim?.points > 0) {
+    const claimedRecently = (actsJob || actsDone)?.claimed || 0;
+    if (claim?.points > 0 && !(claimedRecently && !actsJob)) {
       const until = claim.expiresAt ? ` até ${new Date(claim.expiresAt).toLocaleDateString("pt-BR", { timeZone: "UTC", day: "2-digit", month: "2-digit" })}` : "";
-      html += chip({ id: "claim", cls: "alert", ico: "🎁", lbl: `Reivindicar${until}`, val: `${fmt(claim.points)} pts`, title: "Pontos esperando você clicar em reivindicar no dashboard – eles expiram!" });
+      html += ph === "claim"
+        ? chip({ id: "p-claim", cls: "running", ico: "🎁", lbl: "Reivindicando…", val: `${fmt(claim.points)} pts`, title: "A extensão está reivindicando seus pontos" })
+        : chip({ id: "p-claim", cls: "alert", ico: "🎁", lbl: `Reivindicar${until}`, val: `${fmt(claim.points)} pts`, title: "Pontos esperando para reivindicar – eles expiram! Clique para reivindicar" });
+    } else if (claimedRecently) {
+      html += chip({ id: "p-claim", cls: "done", ico: "🎁", lbl: "Reivindicado", val: `${fmt(claimedRecently)} pts`, title: "Pontos reivindicados pela extensão" });
     }
 
     html += `<span class="spacer"></span>`;
@@ -490,6 +512,14 @@
     const prevScroll = $("chips")?.scrollLeft || 0;   // re-render não pode voltar a rolagem para o começo
     $("bar").innerHTML = html;
     if ($("chips")) $("chips").scrollLeft = prevScroll;
+    // Card que começou a piscar (o modo automático passou para ele): rola até ele uma vez, sem brigar com o usuário
+    const runChip = $("chips")?.querySelector('.chip.running:not([data-act="p-auto"])');
+    const runId = runChip?.dataset.act || null;
+    if (runChip && runId !== lastRunningChip) {
+      const c = $("chips"), r = runChip.getBoundingClientRect(), cr = c.getBoundingClientRect();
+      if (r.left < cr.left || r.right > cr.right) c.scrollLeft += r.left - cr.left - (cr.width - r.width) / 2;
+    }
+    lastRunningChip = runId;
     updateNav();
     applyBubblePos();
 
@@ -549,12 +579,31 @@
         <button class="syncbtn" data-act="search-on">⚡ Ligar e começar</button>
         <button class="syncbtn ghost" data-act="open-bing">🔎 Só abrir o Bing (pesquiso eu)</button>`;
     }
+    if (kind === "claim") {
+      const claim = data.pointsToClaim;
+      const claimed = (actsJob || actsDone)?.claimed || 0;
+      if (actsJob?.phase === "claim") {
+        return `${head("🎁 Reivindicar pontos")}
+          <div class="item"><span class="n">⏳</span><span class="t">Reivindicando…<small>${esc(actsJob.current || "numa aba do Rewards em segundo plano")}</small></span></div>`;
+      }
+      if (!(claim?.points > 0)) {
+        return `${head("🎁 Reivindicar pontos")}
+          <div class="item ok"><span class="n">✔</span><span class="t">${claimed ? `${fmt(claimed)} pontos reivindicados` : "Nada para reivindicar"}<small>quando aparecerem pontos pendentes eu aviso aqui</small></span></div>`;
+      }
+      return `${head("🎁 Reivindicar pontos")}
+        <p>Você tem <b>${fmt(claim.points)} pontos</b> prontos para reivindicar no Rewards. Se não reivindicar, eles <b>expiram</b>.</p>
+        <button class="syncbtn" data-act="claim-run">🤖 Reivindicar sozinho</button>
+        <button class="syncbtn ghost" data-act="open-rewards">🏆 Abrir o Rewards (faço eu)</button>
+        ${autoMsg ? `<p>ℹ️ ${esc(autoMsg)}</p>` : ""}
+        <p>O modo automático também reivindica sozinho sempre que roda.</p>`;
+    }
     if (kind === "auto") {
       const msg = autoMsg ? `<p>ℹ️ ${esc(autoMsg)}</p>` : "";
       if (actsJob && !ctx.running) {
         return `${head("🤖 Modo automático")}
-          <div class="item"><span class="n">⭐</span><span class="t">Fazendo Daily Set e Mais atividades: ${actsJob.done} de ${actsJob.titles.length}<small>numa aba do Rewards em segundo plano</small></span></div>
-          <p>Pode continuar usando o navegador. A aba fecha sozinha no fim.</p>`;
+          <div class="item"><span class="n">⏳</span><span class="t">Fazendo ${actsJob.done} de ${actsJob.total || actsJob.titles.length}<small>${esc(actsJob.current || "numa aba do Rewards em segundo plano")}</small></span></div>
+          <p>Pode continuar usando o navegador. A aba do Rewards fica em segundo plano e fecha sozinha no fim.</p>
+          <button class="syncbtn ghost" data-act="acts-stop">⏹ Parar</button>`;
       }
       if (ctx.running) {
         return `${head("🤖 Modo automático")}
@@ -657,6 +706,40 @@
    * (Xbox estimado em 10 pts, marcado à mão). Só conta o que a extensão acompanha — não inclui bônus avulsos.
    */
   const XBOX_DAILY_PTS = 10;
+
+  /**
+   * Progresso do modo automático (pesquisas + reivindicar + Daily Set + Mais atividades) para a barra de
+   * carregamento. null = nada rodando nem terminado há pouco.
+   */
+  function autoProgress() {
+    let total = 0, done = 0;
+    const now = [];
+    const sRun = session?.status === "running";
+    const sRecent = session && (sRun || (session.status === "done" && Date.now() - Date.parse(session.finishedAt || 0) < RECENT_MS));
+    if (sRecent && session.total) {
+      total += session.total;
+      done += sRun ? Math.min(session.index, session.total) : session.total;
+      if (sRun) now.push(session.index > 0 ? `Pesquisa ${Math.min(session.index + 1, session.total)} de ${session.total}` : "Abrindo o Bing…");
+    }
+    const j = actsJob || actsDone;
+    if (j) {
+      const jt = j.total || j.titles?.length || 0;
+      total += jt;
+      done += actsJob ? Math.min(j.done, jt) : jt;
+      if (actsJob) now.push(j.current || "Trabalhando…");
+    }
+    if (!total) return null;
+    const running = sRun || !!actsJob;
+    return { total, done, running, current: now.join(" · "), pct: running ? Math.min(99, Math.round(done * 100 / total)) : 100 };
+  }
+
+  function autoBar(ap) {
+    return `<div class="xp autoxp ${ap.running ? "run" : "fin"}" data-act="autobar" title="${esc(ap.running ? `${ap.current} – clique para ver ou parar` : "O modo automático terminou")}">
+      <div class="xp-top"><span>${ap.running ? "🤖 Fazendo sozinho" : "✔ Tudo feito!"}</span><b>${ap.pct}%</b></div>
+      <div class="xp-bar"><i style="width:${ap.running ? Math.max(ap.pct, 5) : 100}%"></i></div>
+      <small>${esc(ap.running ? `${ap.done} de ${ap.total} · ${ap.current}` : `${ap.total} tarefa${ap.total === 1 ? "" : "s"} concluída${ap.total === 1 ? "" : "s"}`)}</small>
+    </div>`;
+  }
   function xpBar(synced, sp, sMax, ds, xboxDone, ma, extras = []) {
     // ✅ Preferência: pontos de hoje calculados no parser (mesmas fontes do Rewards). Xbox só entra se marcado.
     const t = data?.today;
@@ -802,6 +885,14 @@
         break;
       }
       case "search-stop": send({ type: "STOP_SEARCHES" }); break;
+      case "claim-run": {
+        const res = await send({ type: "START_CLAIM" });
+        autoMsg = res?.message || res?.error || "";
+        render();
+        break;
+      }
+      case "acts-stop": send({ type: "STOP_ACTIVITIES" }); break;
+      case "autobar": panelOpen = panelOpen === "p-auto" ? null : "p-auto"; autoMsg = ""; render(); break;
       case "acts-run": {
         const res = await send({ type: "START_ACTIVITIES" });
         if (res?.needsOptIn) panelOpen = "p-auto";
@@ -831,7 +922,7 @@
         panelOpen = panelOpen === "ds" ? null : "ds";
         render();
         break;
-      case "p-edge": case "p-app": case "p-streak": case "p-xbox": case "p-speed": case "p-auto": case "p-limited":
+      case "p-edge": case "p-app": case "p-streak": case "p-xbox": case "p-speed": case "p-auto": case "p-limited": case "p-claim":
         autoMsg = "";
         panelOpen = panelOpen === el.dataset.act ? null : el.dataset.act;
         render();
@@ -888,7 +979,10 @@
       try {
         const ss = await chrome.storage.session.get(["searchSession", "autoActivities"]);
         session = ss.searchSession || null;
-        actsJob = ss.autoActivities?.status === "running" && Date.now() - ss.autoActivities.at < 10 * 60 * 1000 ? ss.autoActivities : null;
+        const job = ss.autoActivities;
+        // Job sem notícia há mais de 3 min = travado: não fica "Rodando" para sempre na barra
+        actsJob = job?.status === "running" && Date.now() - (job.updatedAt || job.at) < 3 * 60 * 1000 && Date.now() - job.at < 10 * 60 * 1000 ? job : null;
+        actsDone = job?.status === "done" && Date.now() - (job.finishedAt || 0) < RECENT_MS ? job : null;
       } catch { session = null; } // sem acesso ao storage.session neste contexto
 
       // Terminou a sincronização pedida pelo botão? (lastSync novo = ok; erro novo = falhou)

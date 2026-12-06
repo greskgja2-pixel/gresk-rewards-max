@@ -1,10 +1,12 @@
 {
-  "version": "1.4.2",
-  "releasedAt": "2026-12-04",
+  "version": "1.4.3",
+  "releasedAt": "2026-12-05",
   "notes": [
-    "Modo automático agora também faz o Daily Set: clica nos cartões pendentes no Rewards e responde os quizzes sozinho numa aba do Bing em segundo plano",
-    "Painel 📅 Daily Set ganhou o botão \"🤖 Fazer o Daily Set sozinho\"; o card mostra \"Fazendo sozinho…\" enquanto roda",
-    "Novo, ainda em teste: se algum cartão do Daily Set não marcar, faça manualmente pelo botão Fazer"
+    "Modo automático agora reivindica sozinho os pontos pendentes (e o card 🎁 ganhou o botão \"Reivindicar sozinho\")",
+    "Barra de carregamento enquanto a extensão trabalha sozinha (mostra o que está fazendo e a %) e \"Tudo feito!\" no fim",
+    "O card da tarefa que está sendo feita fica piscando; quando termina, fica com o ✔ verde",
+    "Corrigido: o Daily Set automático podia ficar parado sem clicar. Agora a extensão confere no Rewards e tenta de novo, e recomeça se travar",
+    "Novo botão ⏹ Parar no painel do modo automático"
   ],
   "download": "https://github.com/greskgja2-pixel/gresk-rewards-max/archive/refs/heads/main.zip"
 }
