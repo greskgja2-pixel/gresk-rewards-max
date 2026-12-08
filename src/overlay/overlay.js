@@ -214,6 +214,10 @@
     .xp.autoxp.fin .xp-top b { color: #39ff14; text-shadow: 0 0 8px #39ff14; }
     .xp.autoxp.fin .xp-bar i { background: #39ff14; animation: none; }
     @media (max-width: 900px) { .wrap.top .xp.autoxp, .wrap.bottom .xp.autoxp { display: flex; width: 170px; } }
+    .xp.autoxp.browse { border-color: #ff8a00; box-shadow: 0 0 10px rgba(255,138,0,.5); }
+    .xp.autoxp.browse .xp-bar i { background: repeating-linear-gradient(45deg,#ff8a00 0 8px,#ffd60a 8px 16px); background-size: 22px 22px; }
+    .xp.autoxp.browse .xp-top b { color: #ffd60a; font-variant-numeric: tabular-nums; }
+    .bigtimer { font: 800 30px/1.1 ui-monospace, Consolas, monospace; color: #ffd60a; text-shadow: 0 0 10px #ff8a00; text-align: center; margin: 6px 0; }
 
     /* Barra vertical (esquerda/direita) */
     .wrap.left .bar, .wrap.right .bar {
@@ -312,6 +316,8 @@
   let actsJob = null; // atividades automáticas em andamento (storage.session.autoActivities)
   let actsDone = null; // último job terminado há menos de 15 min (barra "Tudo feito!" e card Reivindicado ✔)
   const RECENT_MS = 15 * 60 * 1000;
+  let browse = null;  // modo navegação (storage.session.browseSession)
+  const IN_EDGE = !!navigator.userAgentData?.brands?.some(b => /Edge/i.test(b.brand));
   let lastRunningChip = null;  // resposta do SW ao pedir para começar (ex.: "pesquisas de hoje já completas")
 
   const YT_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M9.5 7.8v8.4l7-4.2z"/></svg>`;
@@ -417,7 +423,7 @@
     let html = `
       <div class="logo">${joystickSvg("rmbrPadBar")}<span class="brand"><span class="w">Rewards</span><span class="maxcol"><span class="max">Max</span><span class="gresk">Gresk</span></span></span></div>
       <div class="score" title="Tarefas do dia concluídas"><small>HOJE</small><b>${doneCount}/${goals.length}</b></div>
-      ${ap ? autoBar(ap) : xpBar(synced, sp, sMax, ds, xboxDone, ma, [edge && { pts: edge.todayPoints, done: edgeDone, lbl: "Edge" }, app && { pts: app.todayPoints, done: appDone, lbl: "App Bing" }])}
+      ${ap ? autoBar(ap) : browseOn() ? browseBar() : xpBar(synced, sp, sMax, ds, xboxDone, ma, [edge && { pts: edge.todayPoints, done: edgeDone, lbl: "Edge" }, app && { pts: app.todayPoints, done: appDone, lbl: "App Bing" }])}
       <div class="chipsbox" id="chipsbox"><button class="nav prev" data-act="chips-prev" title="Ver os cards anteriores">‹</button><div class="chips" id="chips">`;
 
     // Modo automático (pedido do usuário 2026-12-03): liga/desliga e começa as pesquisas pela barra
@@ -467,8 +473,16 @@
         title: "Clique para entender a série e os selos" });
     }
 
+    // Modo navegação (pedido do usuário 2026-12-08): só faz sentido no Edge (é ele que mede os minutos)
+    const bRecent = browse?.status === "done" && Date.now() - (browse.finishedAt || 0) < RECENT_MS;
+    if (browseOn()) {
+      html += chip({ id: "p-browse", cls: "running", color: "#ff8a00", ico: "🎮", lbl: "Navegando sozinho", val: mmss(browse.endsAt - Date.now()), meter: browsePct(), title: "Lendo sites de games – clique para ver ou parar" });
+    } else if (IN_EDGE || bRecent) {
+      html += chip({ id: "p-browse", cls: bRecent || edgeDone ? "done" : "", color: "#ff8a00", ico: "🎮", lbl: "Navegar 30 min", val: bRecent ? "Concluído" : "Começar", title: "Abro sites de games e vou lendo por 30 min (série Navegar no Edge)" });
+    }
+
     // Edge: o painel do Bing não traz as séries (Bing, Edge, app) — avisa em vez de sumir com elas (erro 31)
-    const inEdge = !!navigator.userAgentData?.brands?.some(b => /Edge/i.test(b.brand));
+    const inEdge = IN_EDGE;
     if ((data.syncVia === "bing" || (inEdge && data.syncVia !== "rewards")) && !bing && !edge && !app) {
       html += chip({ id: "p-limited", color: "#8a84a8", ico: "🔥", lbl: "Séries Bing · Edge · app", val: "ver no Rewards", title: "No Edge a extensão não consegue ler essas missões. Clique para entender" });
     }
@@ -541,6 +555,7 @@
           <span class="t">${ctx.edgeDone ? "Feito hoje!" : `${e.done} de ${e.total} minutos hoje`}<small>${e.todayPoints ? `+${e.todayPoints} pts hoje · ` : ""}série ${e.days}/${e.totalDays || 7}${e.finalBonus ? ` (+${e.finalBonus} no 7º dia)` : ""}</small></span></div>
         <p><b>Como fazer:</b> use o <b>Microsoft Edge</b> logado na <b>mesma conta Microsoft</b> e navegue de verdade
         por ${e.total} min: ler, rolar, clicar, pesquisar. <b>Vídeo parado quase não conta.</b> Os minutos aparecem no Rewards com atraso.</p>
+        <p>🎮 No Edge, a barra tem o card <b>Navegar 30 min</b>: abro sites de games e vou lendo sozinho, com temporizador.</p>
         <p>Ao clicar abaixo, o navegador pergunta se pode abrir o Microsoft Edge: clique em <b>Abrir</b>.</p>
         <a class="syncbtn edgebtn" href="microsoft-edge:https://www.bing.com/" data-act="open-edge">🌐 Abrir o Edge</a>
         ${syncButton("Já usei? Sincronizar")}`;
@@ -625,6 +640,25 @@
         <p>⚠️ A Microsoft proíbe automação: existe risco de bloqueio da conta.</p>
         <button class="syncbtn" data-act="search-on">⚡ Ligar e começar agora</button>
         <button class="syncbtn ghost" data-act="auto-on">Só ligar (começo depois)</button>`;
+    }
+    if (kind === "browse") {
+      const head2 = `<h4>🎮 Navegar 30 min <button class="x" data-act="ds-close" title="Fechar">✕</button></h4>`;
+      if (browseOn()) {
+        return `${head2}
+          <div class="bigtimer" data-left>${mmss(browse.endsAt - Date.now())}</div>
+          <div class="item"><span class="n">📰</span><span class="t">Lendo: ${esc(browse.site || "…")}<small>${browse.pages} página${browse.pages === 1 ? "" : "s"} até agora · troco de notícia a cada 2–5 min</small></span></div>
+          <p>Deixe a aba que eu abri <b>na frente</b> e a janela do Edge aberta (não minimizada): o Edge só conta o tempo em que está sendo usado.</p>
+          <button class="syncbtn ghost" data-act="browse-stop">⏹ Parar</button>`;
+      }
+      const recent = browse?.status === "done" && Date.now() - (browse.finishedAt || 0) < RECENT_MS;
+      return `${head2}
+        ${recent ? `<div class="item ok"><span class="n">✔</span><span class="t">${browse.minutes} min concluídos<small>${browse.pages} páginas lidas · os minutos aparecem no Rewards com atraso</small></span></div>` : ""}
+        <p>Eu abro sites de <b>games</b> (Adrenaline, IGN, Jovem Nerd, GameVicio, Voxel, ge eSports, Eurogamer) numa aba
+        e vou lendo sozinho: rolo a página, paro nos trechos e abro outras notícias. Um <b>temporizador</b> mostra quanto falta.</p>
+        ${IN_EDGE ? "" : `<p>⚠️ Você está no <b>Chrome</b>: aqui não conta. Os minutos da série são medidos pelo <b>Microsoft Edge</b>. Use este card na barra do Edge.</p>`}
+        <p>⚠️ Não é garantido que a Microsoft conte rolagem automática (é o próprio Edge que mede). Mexer um pouco na página ajuda.</p>
+        <button class="syncbtn" data-act="browse-start">▶ Começar ${recent ? "de novo" : "30 min"}</button>
+        ${autoMsg ? `<p>ℹ️ ${esc(autoMsg)}</p>` : ""}`;
     }
     if (kind === "limited") {
       return `${head("🔥 Séries: Bing, Edge e app")}
@@ -731,6 +765,17 @@
     if (!total) return null;
     const running = sRun || !!actsJob;
     return { total, done, running, current: now.join(" · "), pct: running ? Math.min(99, Math.round(done * 100 / total)) : 100 };
+  }
+
+  function browseOn() { return browse?.status === "running" && Date.now() < browse.endsAt; }
+  function browsePct() { return browse ? Math.min(100, Math.round((Date.now() - browse.startedAt) * 100 / (browse.endsAt - browse.startedAt))) : 0; }
+  function mmss(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+  function browseBar() {
+    return `<div class="xp autoxp run browse" data-act="p-browse" title="Navegando sozinho em sites de games – clique para ver ou parar">
+      <div class="xp-top"><span>🎮 Navegando</span><b data-left>${mmss(browse.endsAt - Date.now())}</b></div>
+      <div class="xp-bar"><i data-bpct style="width:${Math.max(browsePct(), 3)}%"></i></div>
+      <small>${esc(browse.site || "abrindo…")} · ${browse.pages} pág.</small>
+    </div>`;
   }
 
   function autoBar(ap) {
@@ -892,6 +937,14 @@
         break;
       }
       case "acts-stop": send({ type: "STOP_ACTIVITIES" }); break;
+      case "browse-start": {
+        autoMsg = "";
+        const res = await send({ type: "START_BROWSE" });
+        if (res && res.success === false) { autoMsg = res.error || "Não deu para começar."; render(); }
+        else { panelOpen = null; }
+        break;
+      }
+      case "browse-stop": send({ type: "STOP_BROWSE" }); break;
       case "autobar": panelOpen = panelOpen === "p-auto" ? null : "p-auto"; autoMsg = ""; render(); break;
       case "acts-run": {
         const res = await send({ type: "START_ACTIVITIES" });
@@ -922,7 +975,7 @@
         panelOpen = panelOpen === "ds" ? null : "ds";
         render();
         break;
-      case "p-edge": case "p-app": case "p-streak": case "p-xbox": case "p-speed": case "p-auto": case "p-limited": case "p-claim":
+      case "p-edge": case "p-app": case "p-streak": case "p-xbox": case "p-speed": case "p-auto": case "p-limited": case "p-claim": case "p-browse":
         autoMsg = "";
         panelOpen = panelOpen === el.dataset.act ? null : el.dataset.act;
         render();
@@ -977,8 +1030,9 @@
       collapsed = !!local.overlayCollapsed;
       hiddenToday = false; // ✕ "esconder até amanhã" foi removido na 1.1.2 (overlayHiddenDate antigo é ignorado)
       try {
-        const ss = await chrome.storage.session.get(["searchSession", "autoActivities"]);
+        const ss = await chrome.storage.session.get(["searchSession", "autoActivities", "browseSession"]);
         session = ss.searchSession || null;
+        browse = ss.browseSession || null;
         const job = ss.autoActivities;
         // Job sem notícia há mais de 3 min = travado: não fica "Rodando" para sempre na barra
         actsJob = job?.status === "running" && Date.now() - (job.updatedAt || job.at) < 3 * 60 * 1000 && Date.now() - job.at < 10 * 60 * 1000 ? job : null;
@@ -1004,6 +1058,56 @@
     host.style.visibility = document.fullscreenElement ? "hidden" : "";
   });
 
+  // ---------- Modo navegação: a aba que o SW abriu lê sites de games sozinha ----------
+  // Igual às buscas: a cada página carregada a aba pergunta ao SW (BROWSE_TICK) se é a aba da sessão.
+  let reading = false;
+  const nap = ms => new Promise(r => setTimeout(r, ms));
+  function pickArticle() {
+    const here = location.href.split("#")[0];
+    const bad = /login|entrar|assin|cadastr|conta|newsletter|privacidade|termos|anuncie|whatsapp|forum|\/autor|\/tag\/|\/categoria|\/page\//i;
+    const links = [...document.querySelectorAll("a[href]")].filter(a => {
+      try {
+        const u = new URL(a.href);
+        return u.hostname === location.hostname && u.href.split("#")[0] !== here && u.pathname.length > 25
+          && u.pathname.includes("-") && !bad.test(u.pathname) && a.offsetParent !== null;
+      } catch { return false; }
+    });
+    return links.length ? links[Math.floor(Math.random() * Math.min(links.length, 40))].href : null;
+  }
+  async function browseTick() {
+    if (reading || !browseOn()) return;
+    let res;
+    try { res = await chrome.runtime.sendMessage({ type: "BROWSE_TICK" }); } catch { return; }
+    if (res?.action !== "read") return;
+    reading = true;
+    const pageEnd = Math.min(Date.now() + res.pageMs, res.endsAt);
+    await nap(3000 + Math.random() * 3000);           // página carregando / olhando o topo
+    let dir = 1;
+    while (Date.now() < pageEnd) {
+      if (!browseOn()) { reading = false; return; }   // parou pelo botão ou acabou o tempo
+      if (document.visibilityState === "hidden") { await nap(2000); continue; }
+      if (Math.random() < 0.12) await nap(8000 + Math.random() * 12000);   // parou para ler um trecho
+      const max = document.documentElement.scrollHeight - innerHeight;
+      if (scrollY >= max - 40) dir = -1; else if (scrollY <= 10) dir = 1;
+      const step = (120 + Math.random() * 380) * (dir > 0 ? 1 : -0.7);
+      window.scrollBy({ top: Math.random() < 0.1 ? -step / 2 : step, behavior: "smooth" });
+      await nap(1800 + Math.random() * 4500);
+    }
+    reading = false;
+    if (!browseOn()) return;
+    // Próxima página: uma notícia deste site (como quem clica numa manchete) ou outro site da lista
+    location.href = (Math.random() < 0.7 && pickArticle()) || res.nextUrl;
+  }
+
+  // Temporizador: atualiza só os textos a cada segundo (sem redesenhar a barra inteira)
+  setInterval(() => {
+    if (!browse || browse.status !== "running") return;
+    if (!browseOn()) { load(); return; }              // tempo acabou: o SW fecha pelo alarm; a barra já some
+    const left = mmss(browse.endsAt - Date.now());
+    root.querySelectorAll('[data-left], .chip.running[data-act="p-browse"] .val').forEach(el => { el.textContent = left; });
+    root.querySelectorAll("[data-bpct]").forEach(el => { el.style.width = `${Math.max(browsePct(), 3)}%`; });
+  }, 1000);
+
   (document.body || document.documentElement).appendChild(host);
-  load();
+  load().then(() => { if (browseOn()) browseTick(); });
 })();

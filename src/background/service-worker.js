@@ -14,7 +14,7 @@ import { generateDailySearches } from "../utils/search-engine.js";
 import { parseRewards, parsePanelFlyout, extractFlight } from "../utils/dashboard-parser.js";
 import { runSpeedTest } from "../utils/speedtest.js";
 import { checkForUpdate, getUpdateInfo, openUpdatePage, registerUpdateNotificationClick } from "../utils/updater.js";
-import { URLS, LEVEL_LIMITS, LEVELS, UPDATE, CREATOR_LINKS, hasDonationOption } from "../utils/constants.js";
+import { URLS, LEVEL_LIMITS, LEVELS, UPDATE, CREATOR_LINKS, hasDonationOption, BROWSE_SITES, BROWSE_MINUTES } from "../utils/constants.js";
 
 const SYNC_TAB_KEY = "syncTabId";      // em chrome.storage.session (o SW pode ser descarregado)
 const SYNC_TIMEOUT_MS = 45_000;
@@ -89,6 +89,8 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === "checkUpdate") {
     checkForUpdate().catch(err => log("Checagem de atualização falhou:", err));
   }
+
+  if (alarm.name === BROWSE_ALARM) await finishBrowse("done");
 
   if (alarm.name === "dailyReminder") {
     const settings = await getSettings();
@@ -527,9 +529,85 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 });
 
 // ======================
+// Modo navegação (pedido do usuário 2026-12-08): ~30 min em sites de games, para a série "Navegar no Edge"
+// ======================
+// Mesmo padrão das buscas: a aba "puxa" o que fazer (BROWSE_TICK) a cada página carregada; quem lê e rola a
+// página é o overlay.js (ele já roda nesses sites). O fim vem de um alarm (o SW pode dormir no meio).
+// ⚠️ Os minutos quem mede é o próprio Edge; rolagem de script pode não contar (ver CLAUDE.md).
+const BROWSE_KEY = "browseSession";   // chrome.storage.session { tabId, startedAt, endsAt, minutes, status, site, pages, finishedAt }
+const BROWSE_ALARM = "browseEnd";
+
+async function getBrowse() {
+  const { [BROWSE_KEY]: b } = await chrome.storage.session.get(BROWSE_KEY);
+  return b || null;
+}
+
+function pickSite(except) {
+  const host = u => { try { return new URL(u).hostname; } catch { return ""; } };
+  const pool = BROWSE_SITES.filter(u => host(u) !== except);
+  return pool[randomInt(0, pool.length - 1)];
+}
+
+async function startBrowse(minutes = BROWSE_MINUTES) {
+  const cur = await getBrowse();
+  if (cur?.status === "running" && Date.now() < cur.endsAt) return { success: true, message: "Já estou navegando." };
+  const url = pickSite();
+  const tab = await chrome.tabs.create({ url, active: true });
+  const now = Date.now();
+  await chrome.storage.session.set({ [BROWSE_KEY]: {
+    tabId: tab.id, startedAt: now, endsAt: now + minutes * 60_000, minutes,
+    status: "running", site: new URL(url).hostname, pages: 0
+  } });
+  await chrome.alarms.create(BROWSE_ALARM, { when: now + minutes * 60_000 });
+  broadcastUpdate();
+  log(`Modo navegação: ${minutes} min, começando em ${url}`);
+  return { success: true, message: `Navegando por ${minutes} min…` };
+}
+
+async function finishBrowse(status) {
+  const b = await getBrowse();
+  if (!b || b.status !== "running") return;
+  await chrome.storage.session.set({ [BROWSE_KEY]: { ...b, status, finishedAt: Date.now() } });
+  chrome.alarms.clear(BROWSE_ALARM).catch(() => {});
+  broadcastUpdate();
+  if (status === "done") {
+    const settings = await getSettings();
+    if (settings.notifications !== false) {
+      sendNotification("Navegação concluída! 🎮", `${b.minutes} minutos em ${b.pages} página${b.pages === 1 ? "" : "s"}. Confira os minutos do Edge no Rewards (podem demorar a aparecer).`);
+    }
+    syncNow().catch(() => {});
+  }
+}
+
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  const b = await getBrowse();
+  if (b?.status === "running" && b.tabId === tabId) await finishBrowse("stopped");
+});
+
+// ======================
 // Mensagens
 // ======================
 const handlers = {
+  async START_BROWSE(message) { return startBrowse(message.minutes); },
+
+  async STOP_BROWSE() { await finishBrowse("stopped"); return { success: true }; },
+
+  /** Overlay da aba de navegação pergunta o que fazer ao carregar cada página. */
+  async BROWSE_TICK(_message, sender) {
+    const b = await getBrowse();
+    if (!b || b.status !== "running" || b.tabId !== sender.tab?.id) return { action: "none" };
+    if (Date.now() >= b.endsAt) { await finishBrowse("done"); return { action: "none" }; }
+    let host = "";
+    try { host = new URL(sender.tab.url || sender.url).hostname; } catch { /* sem url */ }
+    await chrome.storage.session.set({ [BROWSE_KEY]: { ...b, site: host || b.site, pages: b.pages + 1 } });
+    return {
+      action: "read",
+      endsAt: b.endsAt,
+      pageMs: randomInt(150, 300) * 1000,     // 2,5–5 min por página
+      nextUrl: pickSite(host)                 // outro site, se não achar uma notícia neste
+    };
+  },
+
   async GET_DATA() {
     const data = await resetDailyTasksIfNeeded();
     const settings = await getSettings();

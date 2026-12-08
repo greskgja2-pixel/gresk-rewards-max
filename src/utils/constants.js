@@ -101,6 +101,22 @@ export const URLS = {
  * - mercadoPago: link de pagamento do Mercado Pago (ex.: https://link.mercadopago.com.br/SEU_LINK)
  * - pix: chave Pix (e-mail, celular ou aleatória) — mostrada na página de doação com botão "copiar"
  */
+/**
+ * Modo navegação (pedido do usuário 2026-12-08): sites de games/notícias abertos para a série
+ * "Navegar no Edge" (30 min/dia). Todos responderam 200 em 2026-12-08. Nada de domínio Microsoft
+ * (a barra não roda lá e é onde a Microsoft monitora).
+ */
+export const BROWSE_SITES = [
+  "https://www.adrenaline.com.br/",
+  "https://br.ign.com/",
+  "https://jovemnerd.com.br/",
+  "https://www.gamevicio.com/",
+  "https://www.estadao.com.br/tecmundo/voxel/",
+  "https://ge.globo.com/esports/",
+  "https://www.eurogamer.pt/"
+];
+export const BROWSE_MINUTES = 30;
+
 export const CREATOR_LINKS = {
   youtube: "https://www.youtube.com/@otacilioNetogja",
   instagram: "https://www.instagram.com/greskgja/",

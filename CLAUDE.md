@@ -99,7 +99,7 @@ Usuário tem Xbox Series X + Game Pass compartilhada.
   (`START_LOGIN`, direto, sem passar pela tela intermediária) e "✔ Já estou logado – reconhecer" (sincroniza).
   O link "Sincronizar" não vira mais "Fazer login". Deslogado, o site cai em `/about`.
 
-Mensagens: `AUTO_STATUS`, `CLAIM_DONE`, `AUTO_VERIFY`, `AUTO_FOCUS`, `AUTO_UNFOCUS`, `STOP_ACTIVITIES`, `START_CLAIM` (1.4.3), `DAILYSET_AUTO_DONE`, `QUIZ_TICK`, `QUIZ_DONE` (Daily Set automático), `REQUEST_FLYOUT` (SW → content no bing.com), `START_ACTIVITIES`, `ACTIVITIES_TICK`, `ACTIVITY_CLICKED`, `ACTIVITIES_DONE`, `ENABLE_AUTOSEARCH`, `DISABLE_AUTOSEARCH`, `OPEN_BING`, `SPEED_TEST`, `START_LOGIN`, `GET_DATA`, `GET_SETTINGS`, `SYNC_NOW`, `OPEN_LOGIN`, `LOGIN_STARTED`, `DASHBOARD_FLIGHT`, `DASHBOARD_SYNC_ERROR`, `STOP_SEARCHES`, `SEARCH_TICK`,
+Mensagens: `AUTO_STATUS`, `CLAIM_DONE`, `AUTO_VERIFY`, `AUTO_FOCUS`, `AUTO_UNFOCUS`, `STOP_ACTIVITIES`, `START_CLAIM` (1.4.3), `START_BROWSE`, `STOP_BROWSE`, `BROWSE_TICK` (1.4.4), `DAILYSET_AUTO_DONE`, `QUIZ_TICK`, `QUIZ_DONE` (Daily Set automático), `REQUEST_FLYOUT` (SW → content no bing.com), `START_ACTIVITIES`, `ACTIVITIES_TICK`, `ACTIVITY_CLICKED`, `ACTIVITIES_DONE`, `ENABLE_AUTOSEARCH`, `DISABLE_AUTOSEARCH`, `OPEN_BING`, `SPEED_TEST`, `START_LOGIN`, `GET_DATA`, `GET_SETTINGS`, `SYNC_NOW`, `OPEN_LOGIN`, `LOGIN_STARTED`, `DASHBOARD_FLIGHT`, `DASHBOARD_SYNC_ERROR`, `STOP_SEARCHES`, `SEARCH_TICK`,
 `START_SEARCHES` (placeholder), `TASK_COMPLETED`, `OPEN_DASHBOARD` · popup escuta `DATA_UPDATED` ·
 content escuta `REQUEST_SYNC`.
 
@@ -219,6 +219,21 @@ content escuta `REQUEST_SYNC`.
   Se o SW responder "já completas", o painel fica aberto mostrando a mensagem.
 - **📶 Velocidade da internet** (1.4.0): botão nos controles → painel `p-speed` (download/upload/ping + "Testar agora" → `SPEED_TEST`).
   Popup tem a linha "📶 ⬇ x Mbps · ⬆ y Mbps · z ms" com "Testar velocidade". Ver seção 10.
+- **🎮 Modo navegação 30 min** (1.4.4, pedido do usuário 2026-12-08: "usar o navegador ~30 min com temporizador, sites de games
+  tipo Adrenaline; deve funcionar no Edge"): card `p-browse` (aparece no Edge, ou no Chrome se rodou há pouco) → "▶ Começar 30 min"
+  (`START_BROWSE`). SW abre um site de `BROWSE_SITES` (constants.js: Adrenaline, IGN BR, Jovem Nerd, GameVicio, Voxel, ge eSports,
+  Eurogamer; todos 200 em 2026-12-08) numa aba **ativa**, grava `storage.session.browseSession {tabId, startedAt, endsAt, minutes,
+  status, site, pages}` e cria o alarm `browseEnd` (o SW pode dormir). Quem lê é o **overlay.js** (já roda nesses sites): ao carregar,
+  `BROWSE_TICK` → `{action:"read", pageMs 2,5–5 min, nextUrl}`; rola devagar (pausas de 8–20 s, às vezes sobe), pausa se a aba ficar
+  escondida e depois abre uma notícia do mesmo site (`pickArticle`: mesmo host, slug com "-", sem autor/tag/login) ou outro site.
+  Temporizador: barra laranja `browseBar` no lugar do progresso do dia + card com mm:ss (atualiza só os textos `[data-left]` a cada 1 s)
+  + painel com relógio grande e "⏹ Parar" (`STOP_BROWSE`). Fechar a aba = parar. Fim: notificação "Navegação concluída! 🎮" + sync.
+  No Chrome o painel avisa que só o Edge conta; o painel 🌐 do Chrome aponta para o card do Edge.
+  Testado: SW com mocks (início, repetido, outra aba, alarm, fechar aba, Parar), visual no Edge headless, `pickArticle` no Adrenaline real (89 links).
+  ✅ 2026-12-08 01:35–01:42: **rolagem por script conta no Edge**: Adrenaline com `scrollBy` a cada 2,5–4 s, aba visível e janela em foco,
+  ~7 min → Rewards foi de **0/30 para 5/30** (conferido pelo Chrome às 01:45; parece contar em blocos de 5 min e com atraso).
+  ⚠️ Não dá para garantir que o usuário não mexeu no Edge ao mesmo tempo; o vídeo parado da 1.2.1 só deu +5 em 40 min.
+  ⚠️ O ciclo completo de 30 min com a 1.4.4 instalada ainda não foi conferido no Rewards.
 - Cores: fundo roxo-escuro, borda arco-íris (#ff3cac #ffd60a #39ff14 #00e5ff #7b5cff), placar estilo fliperama.
 
 ### Atualizações pela nuvem (pedido do usuário 2026-12-01)
@@ -595,3 +610,4 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
   credita, testado na conta real), sync no Edge pelo painel do Bing. Publicado como **1.4.1** (inclui tudo da 1.4.0, que não chegou a ser publicada).
 - 2026-12-04 (26): modo automático faz o Daily Set (clica no /dashboard e responde o quiz no Bing). Quiz testado de ponta a ponta; crédito a conferir no próximo Daily Set pendente. Publicado como **1.4.2**.
 - 2026-12-05 (27): Daily Set da 1.4.2 não clicou na aba de fundo (erro 32); confirmado que o clique de script credita até o quiz. Modo automático: reivindica pontos, barra de carregamento, card da fase pisca, conferência + plano B, job travado é refeito. Publicado como **1.4.3**.
+- 2026-12-08 (28): modo navegação 30 min em sites de games com temporizador na barra (para a série do Edge). Publicado como **1.4.4**.

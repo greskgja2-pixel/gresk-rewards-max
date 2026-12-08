@@ -1,12 +1,10 @@
 {
-  "version": "1.4.3",
-  "releasedAt": "2026-12-05",
+  "version": "1.4.4",
+  "releasedAt": "2026-12-08",
   "notes": [
-    "Modo automático agora reivindica sozinho os pontos pendentes (e o card 🎁 ganhou o botão \"Reivindicar sozinho\")",
-    "Barra de carregamento enquanto a extensão trabalha sozinha (mostra o que está fazendo e a %) e \"Tudo feito!\" no fim",
-    "O card da tarefa que está sendo feita fica piscando; quando termina, fica com o ✔ verde",
-    "Corrigido: o Daily Set automático podia ficar parado sem clicar. Agora a extensão confere no Rewards e tenta de novo, e recomeça se travar",
-    "Novo botão ⏹ Parar no painel do modo automático"
+    "Novo card 🎮 Navegar 30 min (no Edge): a extensão abre sites de games (Adrenaline, IGN, Jovem Nerd e outros) e vai lendo sozinha para a série Navegar no Edge",
+    "Temporizador na barra mostrando quanto falta, com botão ⏹ Parar",
+    "Troca de notícia a cada 2–5 minutos e pausa se você mudar de aba"
   ],
   "download": "https://github.com/greskgja2-pixel/gresk-rewards-max/archive/refs/heads/main.zip"
 }
