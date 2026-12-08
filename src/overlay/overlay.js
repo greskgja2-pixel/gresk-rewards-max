@@ -434,16 +434,6 @@
       : chip({ id: "p-auto", cls: autoOn ? "done" : "", color: autoOn ? "#39ff14" : "#8a84a8", ico: "🤖", lbl: "Modo automático", val: autoOn ? "Ligado" : "Desligado",
           title: autoOn ? "Clique para começar as pesquisas ou desligar" : "Clique para ligar o modo automático" });
 
-    // Modo navegação (pedido do usuário 2026-12-08): 2º card, sempre visível. Só conta no Edge (é ele que mede
-    // os minutos); no Chrome o card existe para ser achado e o painel manda abrir o Edge.
-    const bRecent = browse?.status === "done" && Date.now() - (browse.finishedAt || 0) < RECENT_MS;
-    if (browseOn()) {
-      html += chip({ id: "p-browse", cls: "running", color: "#ff8a00", ico: "🎮", lbl: "Navegando sozinho", val: mmss(browse.endsAt - Date.now()), meter: browsePct(), title: "Lendo sites de games – clique para ver ou parar" });
-    } else {
-      html += chip({ id: "p-browse", cls: bRecent || edgeDone ? "done" : "todo", color: "#ff8a00", ico: "🎮", lbl: "Navegar 30 min",
-        val: bRecent ? "Concluído" : edgeDone ? "Edge 30 min ✔" : IN_EDGE ? "Começar ▶" : "só no Edge", title: "Abro sites de games e vou lendo por 30 min (série Navegar no Edge)" });
-    }
-
     if (update?.available) {
       html += chip({ id: "update", cls: "alert", color: "#ff3cac", ico: "🚀", lbl: "Nova versão", val: `Atualizar p/ ${update.latest}`, title: "Clique para ver como atualizar a extensão" });
     }
@@ -468,8 +458,14 @@
       html += chip({ id: "streak", cls: bing.todayDone ? "done" : "todo", color: "#ff8a00", ico: "🔥", lbl: "Série Bing", val: `${bing.days}/7 dias`, title: "Pesquise no Bing todo dia para manter a série" });
     }
 
-    if (edge) {
-      html += chip({ id: "p-edge", cls: edgeDone ? "done" : "todo", color: "#00b7c3", ico: "🌐", lbl: "Navegar no Edge", val: edgeDone ? "30 min ✔" : `${edge.done}/${edge.total} min`, meter: pct(edge.done, edge.total), title: "Clique para ver como fazer e abrir o Edge" });
+    // Navegar no Edge: o mesmo card faz a navegação automática de 30 min com temporizador (pedido do usuário 2026-12-08).
+    // No Edge aparece mesmo sem a série (o painel do Bing não manda os minutos); pisca com o tempo restante enquanto roda.
+    if (browseOn()) {
+      html += chip({ id: "p-edge", cls: "running", color: "#00b7c3", ico: "🌐", lbl: "Navegando no Edge", val: mmss(browse.endsAt - Date.now()), meter: browsePct(), title: "Lendo sites de games – clique para ver ou parar" });
+    } else if (edge || IN_EDGE) {
+      html += chip({ id: "p-edge", cls: edgeDone ? "done" : "todo", color: "#00b7c3", ico: "🌐", lbl: "Navegar no Edge",
+        val: edgeDone ? "30 min ✔" : edge ? `${edge.done}/${edge.total} min` : "30 min ▶", meter: edge ? pct(edge.done, edge.total) : null,
+        title: IN_EDGE ? "Clique para eu navegar sozinho por 30 min (com temporizador)" : "Clique para ver como fazer e abrir o Edge" });
     }
 
     if (app) {
@@ -550,16 +546,29 @@
   // Painéis de ajuda: cada chip de missão explica o que fazer (pedido do usuário 2026-12-02)
   function helpPanel(kind, ctx) {
     const head = t => `<h4>${t} <button class="x" data-act="ds-close" title="Fechar">✕</button></h4>`;
-    if (kind === "edge" && ctx.edge) {
+    if (kind === "edge") {
       const e = ctx.edge;
+      if (browseOn()) {
+        return `${head("🌐 Navegando no Edge")}
+          <div class="bigtimer" data-left>${mmss(browse.endsAt - Date.now())}</div>
+          <div class="item"><span class="n">📰</span><span class="t">Lendo: ${esc(browse.site || "…")}<small>${browse.pages} página${browse.pages === 1 ? "" : "s"} até agora · troco de notícia a cada 2–5 min</small></span></div>
+          <p>Deixe a aba que eu abri <b>na frente</b> e a janela do Edge aberta (não minimizada): o Edge só conta o tempo em que está sendo usado.</p>
+          <button class="syncbtn ghost" data-act="browse-stop">⏹ Parar</button>`;
+      }
+      const recent = browse?.status === "done" && Date.now() - (browse.finishedAt || 0) < RECENT_MS;
       return `${head("🌐 Navegar no Edge")}
-        <div class="item ${ctx.edgeDone ? "ok" : ""}"><span class="n">${ctx.edgeDone ? "✔" : "⏱"}</span>
-          <span class="t">${ctx.edgeDone ? "Feito hoje!" : `${e.done} de ${e.total} minutos hoje`}<small>${e.todayPoints ? `+${e.todayPoints} pts hoje · ` : ""}série ${e.days}/${e.totalDays || 7}${e.finalBonus ? ` (+${e.finalBonus} no 7º dia)` : ""}</small></span></div>
-        <p><b>Como fazer:</b> use o <b>Microsoft Edge</b> logado na <b>mesma conta Microsoft</b> e navegue de verdade
-        por ${e.total} min: ler, rolar, clicar, pesquisar. <b>Vídeo parado quase não conta.</b> Os minutos aparecem no Rewards com atraso.</p>
-        <p>🎮 No Edge, a barra tem o card <b>Navegar 30 min</b>: abro sites de games e vou lendo sozinho, com temporizador.</p>
-        <p>Ao clicar abaixo, o navegador pergunta se pode abrir o Microsoft Edge: clique em <b>Abrir</b>.</p>
-        <a class="syncbtn edgebtn" href="microsoft-edge:https://www.bing.com/" data-act="open-edge">🌐 Abrir o Edge</a>
+        ${e ? `<div class="item ${ctx.edgeDone ? "ok" : ""}"><span class="n">${ctx.edgeDone ? "✔" : "⏱"}</span>
+          <span class="t">${ctx.edgeDone ? "Feito hoje!" : `${e.done} de ${e.total} minutos hoje`}<small>${e.todayPoints ? `+${e.todayPoints} pts hoje · ` : ""}série ${e.days}/${e.totalDays || 7}${e.finalBonus ? ` (+${e.finalBonus} no 7º dia)` : ""}</small></span></div>` : ""}
+        ${recent ? `<div class="item ok"><span class="n">✔</span><span class="t">Naveguei ${browse.minutes} min<small>${browse.pages} páginas lidas · os minutos aparecem no Rewards com atraso</small></span></div>` : ""}
+        <p>A série pede <b>30 min por dia</b> navegando no <b>Microsoft Edge</b> (mesma conta Microsoft). Eu posso fazer isso:
+        abro sites de <b>games</b> (Adrenaline, IGN, Jovem Nerd, GameVicio, Voxel, ge eSports, Eurogamer) e vou lendo sozinho,
+        rolando a página e abrindo outras notícias, com um <b>temporizador</b> mostrando quanto falta.</p>
+        ${IN_EDGE ? `<p>⚠️ Não é garantido que a Microsoft conte rolagem automática (quem mede é o próprio Edge). Mexer um pouco na página ajuda.</p>
+        <button class="syncbtn" data-act="browse-start">▶ Navegar 30 min sozinho${recent ? " de novo" : ""}</button>`
+        : `<p>⚠️ Você está no <b>Chrome</b>: aqui os minutos <b>não contam</b>. Abra o Edge e clique neste mesmo card na barra de lá.
+        O navegador pergunta se pode abrir o Microsoft Edge: clique em <b>Abrir</b>.</p>
+        <a class="syncbtn edgebtn" href="microsoft-edge:https://www.adrenaline.com.br/" data-act="open-edge">🌐 Abrir o Edge</a>`}
+        ${autoMsg ? `<p>ℹ️ ${esc(autoMsg)}</p>` : ""}
         ${syncButton("Já usei? Sincronizar")}`;
     }
     if (kind === "app" && ctx.app) {
@@ -642,27 +651,6 @@
         <p>⚠️ A Microsoft proíbe automação: existe risco de bloqueio da conta.</p>
         <button class="syncbtn" data-act="search-on">⚡ Ligar e começar agora</button>
         <button class="syncbtn ghost" data-act="auto-on">Só ligar (começo depois)</button>`;
-    }
-    if (kind === "browse") {
-      const head2 = `<h4>🎮 Navegar 30 min <button class="x" data-act="ds-close" title="Fechar">✕</button></h4>`;
-      if (browseOn()) {
-        return `${head2}
-          <div class="bigtimer" data-left>${mmss(browse.endsAt - Date.now())}</div>
-          <div class="item"><span class="n">📰</span><span class="t">Lendo: ${esc(browse.site || "…")}<small>${browse.pages} página${browse.pages === 1 ? "" : "s"} até agora · troco de notícia a cada 2–5 min</small></span></div>
-          <p>Deixe a aba que eu abri <b>na frente</b> e a janela do Edge aberta (não minimizada): o Edge só conta o tempo em que está sendo usado.</p>
-          <button class="syncbtn ghost" data-act="browse-stop">⏹ Parar</button>`;
-      }
-      const recent = browse?.status === "done" && Date.now() - (browse.finishedAt || 0) < RECENT_MS;
-      return `${head2}
-        ${recent ? `<div class="item ok"><span class="n">✔</span><span class="t">${browse.minutes} min concluídos<small>${browse.pages} páginas lidas · os minutos aparecem no Rewards com atraso</small></span></div>` : ""}
-        <p>Eu abro sites de <b>games</b> (Adrenaline, IGN, Jovem Nerd, GameVicio, Voxel, ge eSports, Eurogamer) numa aba
-        e vou lendo sozinho: rolo a página, paro nos trechos e abro outras notícias. Um <b>temporizador</b> mostra quanto falta.</p>
-        ${IN_EDGE ? `<p>⚠️ Não é garantido que a Microsoft conte rolagem automática (é o próprio Edge que mede). Mexer um pouco na página ajuda.</p>
-        <button class="syncbtn" data-act="browse-start">▶ Começar ${recent ? "de novo" : "30 min"}</button>`
-        : `<p>⚠️ Você está no <b>Chrome</b>: aqui os minutos <b>não contam</b>, quem mede é o <b>Microsoft Edge</b>.
-        Abra o Edge (com a extensão instalada e atualizada) e clique neste mesmo card 🎮 na barra de lá.</p>
-        <a class="syncbtn edgebtn" href="microsoft-edge:https://www.adrenaline.com.br/" data-act="open-edge">🌐 Abrir o Edge</a>`}
-        ${autoMsg ? `<p>ℹ️ ${esc(autoMsg)}</p>` : ""}`;
     }
     if (kind === "limited") {
       return `${head("🔥 Séries: Bing, Edge e app")}
@@ -775,8 +763,8 @@
   function browsePct() { return browse ? Math.min(100, Math.round((Date.now() - browse.startedAt) * 100 / (browse.endsAt - browse.startedAt))) : 0; }
   function mmss(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
   function browseBar() {
-    return `<div class="xp autoxp run browse" data-act="p-browse" title="Navegando sozinho em sites de games – clique para ver ou parar">
-      <div class="xp-top"><span>🎮 Navegando</span><b data-left>${mmss(browse.endsAt - Date.now())}</b></div>
+    return `<div class="xp autoxp run browse" data-act="p-edge" title="Navegando sozinho em sites de games – clique para ver ou parar">
+      <div class="xp-top"><span>🌐 Navegando no Edge</span><b data-left>${mmss(browse.endsAt - Date.now())}</b></div>
       <div class="xp-bar"><i data-bpct style="width:${Math.max(browsePct(), 3)}%"></i></div>
       <small>${esc(browse.site || "abrindo…")} · ${browse.pages} pág.</small>
     </div>`;
@@ -979,7 +967,7 @@
         panelOpen = panelOpen === "ds" ? null : "ds";
         render();
         break;
-      case "p-edge": case "p-app": case "p-streak": case "p-xbox": case "p-speed": case "p-auto": case "p-limited": case "p-claim": case "p-browse":
+      case "p-edge": case "p-app": case "p-streak": case "p-xbox": case "p-speed": case "p-auto": case "p-limited": case "p-claim":
         autoMsg = "";
         panelOpen = panelOpen === el.dataset.act ? null : el.dataset.act;
         render();
@@ -1108,7 +1096,7 @@
     if (!browse || browse.status !== "running") return;
     if (!browseOn()) { load(); return; }              // tempo acabou: o SW fecha pelo alarm; a barra já some
     const left = mmss(browse.endsAt - Date.now());
-    root.querySelectorAll('[data-left], .chip.running[data-act="p-browse"] .val').forEach(el => { el.textContent = left; });
+    root.querySelectorAll('[data-left], .chip.running[data-act="p-edge"] .val').forEach(el => { el.textContent = left; });
     root.querySelectorAll("[data-bpct]").forEach(el => { el.style.width = `${Math.max(browsePct(), 3)}%`; });
   }, 1000);
 

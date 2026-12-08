@@ -220,14 +220,16 @@ content escuta `REQUEST_SYNC`.
 - **📶 Velocidade da internet** (1.4.0): botão nos controles → painel `p-speed` (download/upload/ping + "Testar agora" → `SPEED_TEST`).
   Popup tem a linha "📶 ⬇ x Mbps · ⬆ y Mbps · z ms" com "Testar velocidade". Ver seção 10.
 - **🎮 Modo navegação 30 min** (1.4.4, pedido do usuário 2026-12-08: "usar o navegador ~30 min com temporizador, sites de games
-  tipo Adrenaline; deve funcionar no Edge"): card `p-browse` (**2º card, sempre visível**; no Chrome diz "só no Edge" e o painel tem "Abrir o Edge") → "▶ Começar 30 min"
+  tipo Adrenaline; deve funcionar no Edge"): **fica no card 🌐 Navegar no Edge (`p-edge`)** (1.4.6, pedido do usuário: "apaga o card 🎮 e põe
+  essa função no Navegar no Edge"). No Edge o card aparece sempre (sem a série mostra "30 min ▶"); no Chrome o painel tem "Abrir o Edge".
+  Painel → "▶ Navegar 30 min sozinho"
   (`START_BROWSE`). SW abre um site de `BROWSE_SITES` (constants.js: Adrenaline, IGN BR, Jovem Nerd, GameVicio, Voxel, ge eSports,
   Eurogamer; todos 200 em 2026-12-08) numa aba **ativa**, grava `storage.session.browseSession {tabId, startedAt, endsAt, minutes,
   status, site, pages}` e cria o alarm `browseEnd` (o SW pode dormir). Quem lê é o **overlay.js** (já roda nesses sites): ao carregar,
   `BROWSE_TICK` → `{action:"read", pageMs 2,5–5 min, nextUrl}`; rola devagar (pausas de 8–20 s, às vezes sobe), pausa se a aba ficar
   escondida e depois abre uma notícia do mesmo site (`pickArticle`: mesmo host, slug com "-", sem autor/tag/login) ou outro site.
   Temporizador: barra laranja `browseBar` no lugar do progresso do dia + card com mm:ss (atualiza só os textos `[data-left]` a cada 1 s)
-  + painel com relógio grande e "⏹ Parar" (`STOP_BROWSE`). Fechar a aba = parar. Fim: notificação "Navegação concluída! 🎮" + sync.
+  + o próprio card 🌐 pisca com mm:ss + painel com relógio grande e "⏹ Parar" (`STOP_BROWSE`). Fechar a aba = parar. Fim: notificação "Navegação concluída! 🎮" + sync.
   No Chrome o painel avisa que só o Edge conta; o painel 🌐 do Chrome aponta para o card do Edge.
   Testado: SW com mocks (início, repetido, outra aba, alarm, fechar aba, Parar), visual no Edge headless, `pickArticle` no Adrenaline real (89 links).
   ✅ 2026-12-08 01:35–01:42: **rolagem por script conta no Edge**: Adrenaline com `scrollBy` a cada 2,5–4 s, aba visível e janela em foco,
@@ -521,7 +523,7 @@ Encontrados no esqueleto inicial (2026-11-30) — todos **corrigidos** na etapa 
     ⚠️ Conferir no próximo Daily Set pendente qual texto a barra mostra se travar de novo.
 
 33. "Não achei o card 🎮 Navegar 30 min" (1.4.4): o card só aparecia no Edge e ficava no fim da lista (escondido atrás da seta ›);
-    no Chrome não existia. Corrigido: sempre visível, logo depois do 🤖. **Regra: recurso novo tem que ser achável em todo navegador;
+    no Chrome não existia. Corrigido (1.4.5): sempre visível, logo depois do 🤖. Na 1.4.6 o usuário pediu para tirar o card 🎮 e pôr a função no 🌐 Navegar no Edge. **Regra: recurso novo tem que ser achável em todo navegador;
     se só funciona num, o card aparece no outro explicando.**
 
 Regras derivadas:
@@ -616,3 +618,4 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
 - 2026-12-05 (27): Daily Set da 1.4.2 não clicou na aba de fundo (erro 32); confirmado que o clique de script credita até o quiz. Modo automático: reivindica pontos, barra de carregamento, card da fase pisca, conferência + plano B, job travado é refeito. Publicado como **1.4.3**.
 - 2026-12-08 (28): modo navegação 30 min em sites de games com temporizador na barra (para a série do Edge). Publicado como **1.4.4**.
 - 2026-12-08 (29): card 🎮 não era achado (erro 33): agora é o 2º card nos dois navegadores. Publicado como **1.4.5**.
+- 2026-12-08 (30): card 🎮 apagado; a navegação de 30 min agora fica no card 🌐 Navegar no Edge. Publicado como **1.4.6**.
