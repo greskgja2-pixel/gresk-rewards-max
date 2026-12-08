@@ -434,6 +434,16 @@
       : chip({ id: "p-auto", cls: autoOn ? "done" : "", color: autoOn ? "#39ff14" : "#8a84a8", ico: "🤖", lbl: "Modo automático", val: autoOn ? "Ligado" : "Desligado",
           title: autoOn ? "Clique para começar as pesquisas ou desligar" : "Clique para ligar o modo automático" });
 
+    // Modo navegação (pedido do usuário 2026-12-08): 2º card, sempre visível. Só conta no Edge (é ele que mede
+    // os minutos); no Chrome o card existe para ser achado e o painel manda abrir o Edge.
+    const bRecent = browse?.status === "done" && Date.now() - (browse.finishedAt || 0) < RECENT_MS;
+    if (browseOn()) {
+      html += chip({ id: "p-browse", cls: "running", color: "#ff8a00", ico: "🎮", lbl: "Navegando sozinho", val: mmss(browse.endsAt - Date.now()), meter: browsePct(), title: "Lendo sites de games – clique para ver ou parar" });
+    } else {
+      html += chip({ id: "p-browse", cls: bRecent || edgeDone ? "done" : "todo", color: "#ff8a00", ico: "🎮", lbl: "Navegar 30 min",
+        val: bRecent ? "Concluído" : edgeDone ? "Edge 30 min ✔" : IN_EDGE ? "Começar ▶" : "só no Edge", title: "Abro sites de games e vou lendo por 30 min (série Navegar no Edge)" });
+    }
+
     if (update?.available) {
       html += chip({ id: "update", cls: "alert", color: "#ff3cac", ico: "🚀", lbl: "Nova versão", val: `Atualizar p/ ${update.latest}`, title: "Clique para ver como atualizar a extensão" });
     }
@@ -471,14 +481,6 @@
       html += chip({ id: "p-streak", cls: "", color: "#ffd60a", ico: "🧩", lbl: dsk ? `Série diária ${dsk.days} dia${dsk.days === 1 ? "" : "s"}` : "Selos",
         val: stamp ? `Selos ${stamp.done}/${stamp.total}` : "–", meter: stamp ? pct(stamp.done, stamp.total) : null,
         title: "Clique para entender a série e os selos" });
-    }
-
-    // Modo navegação (pedido do usuário 2026-12-08): só faz sentido no Edge (é ele que mede os minutos)
-    const bRecent = browse?.status === "done" && Date.now() - (browse.finishedAt || 0) < RECENT_MS;
-    if (browseOn()) {
-      html += chip({ id: "p-browse", cls: "running", color: "#ff8a00", ico: "🎮", lbl: "Navegando sozinho", val: mmss(browse.endsAt - Date.now()), meter: browsePct(), title: "Lendo sites de games – clique para ver ou parar" });
-    } else if (IN_EDGE || bRecent) {
-      html += chip({ id: "p-browse", cls: bRecent || edgeDone ? "done" : "", color: "#ff8a00", ico: "🎮", lbl: "Navegar 30 min", val: bRecent ? "Concluído" : "Começar", title: "Abro sites de games e vou lendo por 30 min (série Navegar no Edge)" });
     }
 
     // Edge: o painel do Bing não traz as séries (Bing, Edge, app) — avisa em vez de sumir com elas (erro 31)
@@ -655,9 +657,11 @@
         ${recent ? `<div class="item ok"><span class="n">✔</span><span class="t">${browse.minutes} min concluídos<small>${browse.pages} páginas lidas · os minutos aparecem no Rewards com atraso</small></span></div>` : ""}
         <p>Eu abro sites de <b>games</b> (Adrenaline, IGN, Jovem Nerd, GameVicio, Voxel, ge eSports, Eurogamer) numa aba
         e vou lendo sozinho: rolo a página, paro nos trechos e abro outras notícias. Um <b>temporizador</b> mostra quanto falta.</p>
-        ${IN_EDGE ? "" : `<p>⚠️ Você está no <b>Chrome</b>: aqui não conta. Os minutos da série são medidos pelo <b>Microsoft Edge</b>. Use este card na barra do Edge.</p>`}
-        <p>⚠️ Não é garantido que a Microsoft conte rolagem automática (é o próprio Edge que mede). Mexer um pouco na página ajuda.</p>
-        <button class="syncbtn" data-act="browse-start">▶ Começar ${recent ? "de novo" : "30 min"}</button>
+        ${IN_EDGE ? `<p>⚠️ Não é garantido que a Microsoft conte rolagem automática (é o próprio Edge que mede). Mexer um pouco na página ajuda.</p>
+        <button class="syncbtn" data-act="browse-start">▶ Começar ${recent ? "de novo" : "30 min"}</button>`
+        : `<p>⚠️ Você está no <b>Chrome</b>: aqui os minutos <b>não contam</b>, quem mede é o <b>Microsoft Edge</b>.
+        Abra o Edge (com a extensão instalada e atualizada) e clique neste mesmo card 🎮 na barra de lá.</p>
+        <a class="syncbtn edgebtn" href="microsoft-edge:https://www.adrenaline.com.br/" data-act="open-edge">🌐 Abrir o Edge</a>`}
         ${autoMsg ? `<p>ℹ️ ${esc(autoMsg)}</p>` : ""}`;
     }
     if (kind === "limited") {

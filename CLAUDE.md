@@ -220,7 +220,7 @@ content escuta `REQUEST_SYNC`.
 - **📶 Velocidade da internet** (1.4.0): botão nos controles → painel `p-speed` (download/upload/ping + "Testar agora" → `SPEED_TEST`).
   Popup tem a linha "📶 ⬇ x Mbps · ⬆ y Mbps · z ms" com "Testar velocidade". Ver seção 10.
 - **🎮 Modo navegação 30 min** (1.4.4, pedido do usuário 2026-12-08: "usar o navegador ~30 min com temporizador, sites de games
-  tipo Adrenaline; deve funcionar no Edge"): card `p-browse` (aparece no Edge, ou no Chrome se rodou há pouco) → "▶ Começar 30 min"
+  tipo Adrenaline; deve funcionar no Edge"): card `p-browse` (**2º card, sempre visível**; no Chrome diz "só no Edge" e o painel tem "Abrir o Edge") → "▶ Começar 30 min"
   (`START_BROWSE`). SW abre um site de `BROWSE_SITES` (constants.js: Adrenaline, IGN BR, Jovem Nerd, GameVicio, Voxel, ge eSports,
   Eurogamer; todos 200 em 2026-12-08) numa aba **ativa**, grava `storage.session.browseSession {tabId, startedAt, endsAt, minutes,
   status, site, pages}` e cria o alarm `browseEnd` (o SW pode dormir). Quem lê é o **overlay.js** (já roda nesses sites): ao carregar,
@@ -520,6 +520,10 @@ Encontrados no esqueleto inicial (2026-11-30) — todos **corrigidos** na etapa 
     **Regra: automação em aba de fundo precisa de conferência no Rewards + progresso visível; "mandei clicar" ≠ "contou".**
     ⚠️ Conferir no próximo Daily Set pendente qual texto a barra mostra se travar de novo.
 
+33. "Não achei o card 🎮 Navegar 30 min" (1.4.4): o card só aparecia no Edge e ficava no fim da lista (escondido atrás da seta ›);
+    no Chrome não existia. Corrigido: sempre visível, logo depois do 🤖. **Regra: recurso novo tem que ser achável em todo navegador;
+    se só funciona num, o card aparece no outro explicando.**
+
 Regras derivadas:
 - Mudou o manifest? Conferir que todo arquivo/pasta citado existe.
 - Content script novo? Sem `import` estático.
@@ -611,3 +615,4 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
 - 2026-12-04 (26): modo automático faz o Daily Set (clica no /dashboard e responde o quiz no Bing). Quiz testado de ponta a ponta; crédito a conferir no próximo Daily Set pendente. Publicado como **1.4.2**.
 - 2026-12-05 (27): Daily Set da 1.4.2 não clicou na aba de fundo (erro 32); confirmado que o clique de script credita até o quiz. Modo automático: reivindica pontos, barra de carregamento, card da fase pisca, conferência + plano B, job travado é refeito. Publicado como **1.4.3**.
 - 2026-12-08 (28): modo navegação 30 min em sites de games com temporizador na barra (para a série do Edge). Publicado como **1.4.4**.
+- 2026-12-08 (29): card 🎮 não era achado (erro 33): agora é o 2º card nos dois navegadores. Publicado como **1.4.5**.

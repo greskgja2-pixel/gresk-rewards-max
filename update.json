@@ -1,10 +1,10 @@
 {
-  "version": "1.4.4",
+  "version": "1.4.5",
   "releasedAt": "2026-12-08",
   "notes": [
-    "Novo card 🎮 Navegar 30 min (no Edge): a extensão abre sites de games (Adrenaline, IGN, Jovem Nerd e outros) e vai lendo sozinha para a série Navegar no Edge",
-    "Temporizador na barra mostrando quanto falta, com botão ⏹ Parar",
-    "Troca de notícia a cada 2–5 minutos e pausa se você mudar de aba"
+    "O card 🎮 Navegar 30 min agora fica logo no começo da barra (2º card), fácil de achar",
+    "No Chrome o card também aparece: explica que os minutos só contam no Edge e tem o botão Abrir o Edge",
+    "Inclui tudo da 1.4.4: navegação automática por 30 min em sites de games com temporizador"
   ],
   "download": "https://github.com/greskgja2-pixel/gresk-rewards-max/archive/refs/heads/main.zip"
 }
