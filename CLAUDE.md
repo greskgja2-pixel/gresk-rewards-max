@@ -42,7 +42,7 @@ Usuário tem Xbox Series X + Game Pass compartilhada.
 | `src/background/service-worker.js` | alarms, mensagens (mapa `handlers`), sincronização | ok (buscas ainda placeholder) |
 | `src/content/content.js` | IIFE autocontida; no Rewards baixa /dashboard e /earn, extrai o flight e envia ao SW (`DASHBOARD_FLIGHT`); no Bing faz as buscas | ok |
 | `src/utils/dashboard-parser.js` | parse puro do flight data Next.js (`extractFlight`, `findModels`, `parseRewards`) | ✅ validado em dados reais |
-| `src/popup/*` | dashboard com dados sincronizados + botão Sincronizar; **tarefas e placar iguais aos da barra** | ok |
+| `src/popup/*` | **simplificado (1.5.1, pedido do usuário)**: pontos de hoje x/máx com barra, placar de tarefas (mesmo da barra), saldo, Sincronizar, interruptor **👁 Barra nas páginas** (`settings.showOverlay`), ⚡ Fazer tudo, Abrir o Rewards, apoio e versão. Lista de tarefas, séries/bônus, nível, troféus, velocidade e Xbox saíram (o detalhe fica na barra) | ok |
 | `src/options/*` | configurações | básico (etapa 6) |
 | `src/overlay/overlay.js` | barra gamer em todas as páginas (Shadow DOM fechado), lê `chrome.storage` ao vivo | ok |
 | `src/login/*` | tela "Fazer login" (pt-BR); botão leva ao dashboard na mesma aba | ok |
@@ -660,3 +660,4 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
 - 2026-12-09 (32): "não aconteceu nada" ao abrir (erro 34): barra mostra "Tudo em dia"/motivo e o início também dispara na 1ª janela. Publicado como **1.4.8**.
 - 2026-12-09 (33): barra avisa cada etapa do início automático (contagem regressiva, sincronizando, preparando). Publicado como **1.4.9**.
 - 2026-12-09 (34): barra não cobre mais o site (página abre espaço) e minimizada não bloqueia cliques (erro 35). Publicado como **1.5.0**.
+- 2026-12-09 (35): popup simplificado (resumo do dia + interruptor para mostrar/esconder a barra). Publicado como **1.5.1**.

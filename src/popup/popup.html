@@ -17,27 +17,21 @@
       <div class="level-badge" id="levelBadge">Membro</div>
     </header>
 
-    <!-- Pontos -->
-    <section class="points-section">
-      <div class="points-card">
-        <div class="points-label">Hoje</div>
-        <div class="points-value" id="pointsToday">0</div>
+    <!-- Resumo do dia (pedido do usuário 2026-12-09: "simplifica essa telinha"; o detalhe fica na barra) -->
+    <section class="today-card">
+      <div class="today-top">
+        <span class="today-label">Pontos de hoje</span>
+        <span class="today-val"><b id="pointsToday">–</b> / <span id="dailyGoal">–</span></span>
       </div>
-      <div class="points-card">
-        <div class="points-label">Saldo</div>
-        <div class="points-value" id="totalPoints">0</div>
-      </div>
-      <div class="points-card">
-        <div class="points-label">Máx. hoje</div>
-        <div class="points-value" id="dailyGoal">–</div>
+      <div class="progress-bar"><div class="progress-fill" id="todayFill"></div></div>
+      <div class="today-foot">
+        <span>Tarefas <b id="taskScore">–</b></span>
+        <span>Saldo <b id="totalPoints">–</b></span>
       </div>
     </section>
 
     <!-- Nova versão disponível -->
     <button class="update-alert" id="updateAlert" hidden></button>
-
-    <!-- Barra escondida (✕) ou desligada nas configurações → botão para mostrar de novo -->
-    <button class="bar-hidden-alert" id="barHiddenAlert" hidden></button>
 
     <!-- Status da sincronização -->
     <section class="sync-box" id="syncBox">
@@ -54,89 +48,33 @@
     <!-- Pontos esperando "reivindicar" no dashboard (expiram) -->
     <button class="claim-alert" id="claimAlert" hidden></button>
 
-    <!-- Pesquisas e Daily Set (dados do dashboard oficial) -->
-    <section class="level-progress">
-      <div class="progress-info">
-        <span>🔎 Pesquisas de hoje</span>
-        <span id="searchText">–</span>
-      </div>
-      <div class="progress-bar">
-        <div class="progress-fill" id="searchProgressFill"></div>
-      </div>
-      <div class="progress-info progress-info-gap">
-        <span>📅 Daily Set</span>
-        <span id="dailySetText">–</span>
-      </div>
-      <div class="progress-bar">
-        <div class="progress-fill" id="dailySetFill"></div>
-      </div>
-    </section>
+    <!-- Mostrar / esconder a barra nas páginas -->
+    <label class="bar-toggle">
+      <span>👁 Barra nas páginas<small id="barToggleHint">mostrando</small></span>
+      <input type="checkbox" id="barToggle" />
+      <i class="sw"></i>
+    </label>
 
-    <!-- Progresso do nível -->
-    <section class="level-progress">
-      <div class="progress-info">
-        <span id="levelText">Progresso para Prata</span>
-        <span id="levelPercent">0%</span>
-      </div>
-      <div class="progress-bar">
-        <div class="progress-fill" id="levelProgressFill"></div>
-      </div>
-    </section>
-
-    <!-- Lista de tarefas -->
-    <section class="tasks-section">
-      <h3>Tarefas de hoje <span class="task-score" id="taskScore">0/3</span></h3>
-      <ul class="task-list" id="taskList">
-        <!-- Preenchido via JS -->
-      </ul>
-    </section>
-
-    <!-- Séries e bônus do mês (lidos do dashboard; só informativos) -->
-    <section class="tasks-section" id="bonusSection" hidden>
-      <h3>Séries e bônus do mês</h3>
-      <ul class="task-list bonus-list" id="bonusList"></ul>
-    </section>
-
-    <!-- Botões de ação -->
+    <!-- Ação principal -->
     <section class="actions">
       <button class="btn btn-primary" id="btnDoAll">
         ⚡ Fazer tudo possível agora
       </button>
       <div class="search-status" id="searchStatus"></div>
       <div class="optin" id="searchOptIn" hidden>
-        <p>A <b>busca automática está desligada</b> (reinstalar a extensão apaga as configurações).
+        <p>A <b>busca automática está desligada</b>.
         Ligando, eu faço as pesquisas no Bing sozinho, devagar, como uma pessoa.
         ⚠️ A Microsoft proíbe automação: existe risco de bloqueio da conta.</p>
         <button class="btn btn-primary" id="btnOptInYes">⚡ Ligar e começar</button>
         <button class="btn btn-secondary" id="btnOptInBing">🔎 Só abrir o Bing (pesquiso eu)</button>
       </div>
       <div class="btn-row">
-        <button class="btn btn-secondary" id="btnOpenDashboard">
-          Dashboard
-        </button>
-        <button class="btn btn-secondary" id="btnXbox">
-          Xbox Quests
-        </button>
-      </div>
-    </section>
-
-    <!-- Velocidade da internet (Cloudflare) -->
-    <section class="sync-box speed-box">
-      <span id="speedText">📶 Internet: ainda não testada</span>
-      <button class="btn-link" id="btnSpeed">Testar velocidade</button>
-    </section>
-
-    <!-- Troféus recentes -->
-    <section class="trophies-section" id="trophiesSection">
-      <h3>Troféus</h3>
-      <div class="trophies-list" id="trophiesList">
-        <!-- Preenchido via JS -->
+        <button class="btn btn-secondary" id="btnOpenDashboard">🏆 Abrir o Rewards</button>
       </div>
     </section>
 
     <!-- Apoie o criador (botões só aparecem se o link estiver configurado em constants.js → CREATOR_LINKS) -->
     <section class="support" id="supportSection" hidden>
-      <h3>Apoie o Gresk</h3>
       <div class="support-row" id="supportRow"></div>
     </section>
 

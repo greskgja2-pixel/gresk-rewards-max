@@ -1,9 +1,9 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "releasedAt": "2026-12-09",
   "notes": [
-    "A barra não fica mais por cima do site: a página abre espaço para ela (dá para desligar nas Configurações)",
-    "Com a barra minimizada, os botões e links do site voltam a funcionar normalmente"
+    "Popup mais simples: pontos de hoje, tarefas, saldo e o botão Fazer tudo",
+    "Novo interruptor \"👁 Barra nas páginas\" no popup para mostrar ou esconder a barra"
   ],
   "download": "https://github.com/greskgja2-pixel/gresk-rewards-max/archive/refs/heads/main.zip"
 }

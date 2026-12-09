@@ -578,3 +578,23 @@ body {
 .speed-box {
   margin-top: 4px;
 }
+
+/* ===== Popup simplificado (2026-12-09) ===== */
+.today-card { background: #1b1d24; border: 1px solid #2a2d36; border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+.today-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.today-label { font-size: 13px; color: #a9adbb; }
+.today-val { font-size: 15px; color: #a9adbb; }
+.today-val b { font-size: 26px; color: #2aa8ff; font-weight: 800; }
+.today-foot { display: flex; justify-content: space-between; margin-top: 8px; font-size: 13px; color: #a9adbb; }
+.today-foot b { color: #f2f3f7; }
+.bar-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer;
+  background: #1b1d24; border: 1px solid #2a2d36; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
+.bar-toggle small { display: block; font-size: 11px; color: #8a8fa0; margin-top: 2px; }
+.bar-toggle input { display: none; }
+.bar-toggle .sw { flex: none; width: 40px; height: 22px; border-radius: 11px; background: #3a3d48; position: relative; transition: background .2s; }
+.bar-toggle .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .2s; }
+.bar-toggle input:checked + .sw { background: linear-gradient(90deg, #00e5ff, #39ff14); }
+.bar-toggle input:checked + .sw::after { left: 21px; }
+.support { margin-top: 4px; }
+.btn-row { display: flex; }
+.btn-row .btn { flex: 1; }
