@@ -1,9 +1,9 @@
 {
-  "version": "1.4.9",
+  "version": "1.5.0",
   "releasedAt": "2026-12-09",
   "notes": [
-    "Ao abrir o navegador, a barra mostra a contagem até começar (\"Começo sozinho em 1:21\")",
-    "Depois mostra cada etapa: sincronizando com o Rewards, preparando o próximo passo e as tarefas em andamento, para você saber que não travou"
+    "A barra não fica mais por cima do site: a página abre espaço para ela (dá para desligar nas Configurações)",
+    "Com a barra minimizada, os botões e links do site voltam a funcionar normalmente"
   ],
   "download": "https://github.com/greskgja2-pixel/gresk-rewards-max/archive/refs/heads/main.zip"
 }

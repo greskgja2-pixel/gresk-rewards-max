@@ -297,6 +297,9 @@
 
     .collapsed .bar, .collapsed .panel { display: none; }
     .collapsed .bubble { display: block; }
+    /* Pedido do usuário 2026-12-09: minimizada, a barra sumia mas continuava "por cima" e o site não recebia clique */
+    .wrap.collapsed { pointer-events: none; width: 0; height: 0; }
+    .wrap.collapsed .bubble { pointer-events: auto; }
   `;
 
   // ---------- DOM ----------
@@ -388,6 +391,24 @@
     </button>`;
   }
 
+  // ---------- Espaço na página (a barra não cobre o site) ----------
+  // Pedido do usuário 2026-12-09: "a barra fica por cima dos botões e links do site". Abrimos espaço com margem no <html>
+  // do tamanho da barra. Elementos fixos do próprio site (menus grudados no canto) podem continuar embaixo dela.
+  const PUSH_ID = "rmbr-push";
+  function pushPage(pos) {
+    let st = document.getElementById(PUSH_ID);
+    if (!pos) { st?.remove(); return; }
+    const side = { left: "margin-left", right: "margin-right", top: "margin-top", bottom: "margin-bottom" }[pos];
+    const size = pos === "left" || pos === "right" ? $("wrap").offsetWidth || 178 : $("bar").offsetHeight || 49;
+    const css = `html { ${side}: ${size}px !important; }${pos === "left" || pos === "right" ? ` html { width: auto !important; }` : ""}`;
+    if (!st) { st = document.createElement("style"); st.id = PUSH_ID; (document.head || document.documentElement).appendChild(st); }
+    if (st.textContent === css) return;
+    const atTop = scrollY === 0;
+    st.textContent = css;
+    // O "scroll anchoring" do navegador rola a página junto com a margem nova; no topo, fica no topo
+    if (atTop && document.documentElement.getBoundingClientRect() && scrollY !== 0) scrollTo(scrollX, 0);
+  }
+
   // ---------- Render ----------
   function render() {
     const wrap = $("wrap");
@@ -398,10 +419,12 @@
     if (settings.showOverlay === false || hiddenToday) {
       host.dataset.rmbr = settings.showOverlay === false ? "desligada-nas-configuracoes" : "escondida-hoje";
       host.style.display = "none";
+      pushPage(null);
       return;
     }
     host.dataset.rmbr = "visivel";
     host.style.display = "";
+    requestAnimationFrame(() => pushPage(collapsed || document.fullscreenElement || settings.overlayPushPage === false ? null : pos));
 
     const level = data.level || "membro";
     const synced = !!data.lastSync;
@@ -1088,6 +1111,7 @@
   // Esconde em tela cheia (vídeos, jogos)
   document.addEventListener("fullscreenchange", () => {
     host.style.visibility = document.fullscreenElement ? "hidden" : "";
+    render();
   });
 
   // ---------- Modo navegação: a aba que o SW abriu lê sites de games sozinha ----------

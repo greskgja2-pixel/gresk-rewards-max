@@ -555,6 +555,14 @@ Encontrados no esqueleto inicial (2026-11-30) — todos **corrigidos** na etapa 
     navegador continua em segundo plano. Corrigido (1.4.8): resultado visível na barra + gatilho da 1ª janela. **Regra: automação que decide
     "não fazer nada" precisa dizer isso na barra, não só numa notificação.**
 
+35. "A barra fica por cima dos botões do site e, minimizada, continua bloqueando os cliques" (1.4.9): o `.wrap` é `position: fixed` com
+    178 px × altura toda (vertical) e seguia lá com a barra minimizada (só a `.bar` sumia). Corrigido (1.5.0): `.wrap.collapsed` com
+    `pointer-events: none` e tamanho 0 (só a bolinha recebe clique) + `pushPage()` põe `<style id="rmbr-push">` no site com margem no `<html>`
+    do tamanho da barra (esquerda/direita/cima/baixo), tirada ao minimizar, em tela cheia ou com a opção `overlayPushPage` desligada.
+    ⚠️ Menus fixos do próprio site (grudados no canto) ainda podem ficar embaixo da barra. Teste: `elementFromPoint` no Edge headless.
+    Armadilha do teste: URL com `#top` faz o navegador rolar para o topo e parecia que a margem não funcionava.
+    **Regra: elemento fixo que some precisa liberar os cliques (`pointer-events`), não só esconder o conteúdo.**
+
 Regras derivadas:
 - Mudou o manifest? Conferir que todo arquivo/pasta citado existe.
 - Content script novo? Sem `import` estático.
@@ -651,3 +659,4 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
 - 2026-12-09 (31): tarefas começam sozinhas ao abrir o navegador (Chrome e Edge), sempre sincronizando antes; avisos de "rodar extensão do Edge/Chrome" nos cards; aviso para não fechar o navegador. Publicado como **1.4.7**.
 - 2026-12-09 (32): "não aconteceu nada" ao abrir (erro 34): barra mostra "Tudo em dia"/motivo e o início também dispara na 1ª janela. Publicado como **1.4.8**.
 - 2026-12-09 (33): barra avisa cada etapa do início automático (contagem regressiva, sincronizando, preparando). Publicado como **1.4.9**.
+- 2026-12-09 (34): barra não cobre mais o site (página abre espaço) e minimizada não bloqueia cliques (erro 35). Publicado como **1.5.0**.

@@ -15,6 +15,7 @@ const els = {
   mode: document.getElementById("mode"),
   showOverlay: document.getElementById("showOverlay"),
   overlayPosition: document.getElementById("overlayPosition"),
+  overlayPushPage: document.getElementById("overlayPushPage"),
   btnSave: document.getElementById("btnSave"),
   btnReset: document.getElementById("btnReset")
 };
@@ -33,6 +34,7 @@ async function loadSettings() {
   els.mode.value = settings.mode || "minimo-esforco";
   els.showOverlay.checked = settings.showOverlay !== false;
   els.overlayPosition.value = settings.overlayPosition || "bottom";
+  els.overlayPushPage.checked = settings.overlayPushPage !== false;
 }
 
 async function saveSettings() {
@@ -47,6 +49,7 @@ async function saveSettings() {
     mode: els.mode.value,
     showOverlay: els.showOverlay.checked,
     overlayPosition: els.overlayPosition.value,
+    overlayPushPage: els.overlayPushPage.checked,
     dailyReminderHour: DEFAULT_SETTINGS.dailyReminderHour
   };
 

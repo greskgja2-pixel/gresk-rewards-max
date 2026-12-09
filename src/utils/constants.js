@@ -40,6 +40,7 @@ export const DEFAULT_SETTINGS = {
   xboxReminders: true,
   dailyReminderHour: 9,     // 09:00
   showOverlay: true,        // barra horizontal nas páginas
+  overlayPushPage: true,     // abre espaço na página para a barra não cobrir o site (2026-12-09)
   overlayPosition: "bottom", // "bottom" | "top"
   mode: "minimo-esforco"    // "minimo-esforco" | "maximo"
 };
