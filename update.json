@@ -1,12 +1,9 @@
 {
-  "version": "1.4.7",
+  "version": "1.4.8",
   "releasedAt": "2026-12-09",
   "notes": [
-    "Com o modo automático ligado, a extensão começa as tarefas sozinha quando você abre o navegador (Chrome ou Edge)",
-    "Antes de fazer qualquer tarefa, ela sincroniza com o Rewards e só faz o que falta",
-    "No Edge, depois das pesquisas, navega 30 min sozinha para a série do Edge",
-    "Cards avisam o que precisa ser feito no outro navegador, no celular ou à mão",
-    "Aviso para não fechar o navegador enquanto a extensão trabalha (se fechar, ela continua na próxima vez)"
+    "Ao abrir o navegador, a barra mostra o resultado: \"✔ Tudo em dia\" (e o que falta em outro lugar) ou o motivo de não ter começado",
+    "O início automático também funciona quando o navegador continua aberto em segundo plano (dispara ao abrir a primeira janela)"
   ],
   "download": "https://github.com/greskgja2-pixel/gresk-rewards-max/archive/refs/heads/main.zip"
 }

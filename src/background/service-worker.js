@@ -350,23 +350,44 @@ async function autoStartTasks() {
   if (!settings.autoSearch || settings.autoStart === false) return;
   const [s, b, j] = [await getSession(), await getBrowse(), await getActivitiesJob()];
   if (s?.status === "running" || (b?.status === "running" && Date.now() < b.endsAt) || j?.status === "running") return;
+  // Não repete se já rodou há pouco (onStartup e a 1ª janela podem disparar juntos)
+  const { lastAutoRun } = await chrome.storage.local.get("lastAutoRun");
+  if (lastAutoRun && Date.now() - lastAutoRun.at < 20 * 60 * 1000) return;
   log("Início automático ao abrir o navegador");
+  // O resultado fica salvo e aparece na barra por 15 min (a notificação do Windows passa despercebida — 2026-12-09)
+  const record = (result, text) => chrome.storage.local.set({ lastAutoRun: { at: Date.now(), result, text } });
+  const LEFT = IS_EDGE ? "Daily Set, Mais atividades e Reivindicar ficam com a extensão do Chrome."
+    : "Navegar no Edge fica com a extensão do Edge; App Bing no celular; Xbox à mão.";
+  await record("syncing", "Sincronizando para ver o que já foi feito…");
   if (IS_EDGE) await chrome.storage.session.set({ autoChain: "browse" });
   const res = await startSearchSession();
   if (!res.success) {
     await chrome.storage.session.remove("autoChain");
-    if (!res.needsOptIn) sendNotification("Gresk Rewards MAX", res.error || SYNC_FAIL_MSG);
+    const msg = res.needsOptIn ? "O modo automático está desligado." : (res.error || SYNC_FAIL_MSG);
+    await record("error", msg);
+    if (!res.needsOptIn) sendNotification("Gresk Rewards MAX", msg);
     return;
   }
-  const started = res.started || (await getActivitiesJob())?.status === "running";
-  if (IS_EDGE && !res.started) {
-    const browsing = await maybeStartBrowse();
-    if (!browsing && !started) sendNotification("Tudo em dia ✅", "Já estava tudo feito hoje no que dá para fazer sozinho.");
-    return;
+  let started = res.started || (await getActivitiesJob())?.status === "running";
+  if (IS_EDGE && !res.started) started = (await maybeStartBrowse()) || started;
+  if (started) {
+    await record("started", "Fazendo as tarefas que faltavam");
+    sendNotification("🤖 Fazendo as tarefas de hoje", "Já conferi o que estava feito. Não feche o navegador até eu avisar que terminei.");
+  } else {
+    await record("uptodate", `Tudo que dá para fazer sozinho aqui já está feito. ${LEFT}`);
+    sendNotification("Tudo em dia ✅", `Conferi no Rewards: tudo que dá para fazer sozinho aqui já está feito. ${LEFT}`);
   }
-  if (started) sendNotification("🤖 Fazendo as tarefas de hoje", "Já conferi o que estava feito. Não feche o navegador até eu avisar que terminei.");
-  else sendNotification("Tudo em dia ✅", "Já estava tudo feito hoje no que dá para fazer sozinho.");
 }
+
+// Chrome/Edge podem continuar abertos em segundo plano depois de fechar a janela: aí o onStartup não dispara.
+// Por isso também conta como "abriu o navegador" quando aparece a 1ª janela normal (2026-12-09).
+chrome.windows?.onCreated.addListener(async (win) => {
+  if (win.type !== "normal") return;
+  const wins = await chrome.windows.getAll({ windowTypes: ["normal"] }).catch(() => []);
+  if (wins.length !== 1) return;
+  const st = await getSettings();
+  if (st.autoSearch && st.autoStart !== false) chrome.alarms.create(AUTOSTART_ALARM, { delayInMinutes: 1 + Math.random() });
+});
 
 /** Edge: navega 30 min se a série do Edge de hoje ainda não está feita (e se já não navegou hoje). */
 async function maybeStartBrowse() {

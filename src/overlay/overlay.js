@@ -321,6 +321,7 @@
   const RECENT_MS = 15 * 60 * 1000;
   let browse = null;  // modo navegação (storage.session.browseSession)
   let prep = null;    // sincronizando antes de trabalhar (storage.session.autoPrep)
+  let autoRun = null; // resultado do início automático ao abrir o navegador (storage.local.lastAutoRun), 15 min
   // Avisos nos cards do que este navegador não faz sozinho (pedido do usuário 2026-12-09)
   const HINT_OTHER = "⚠ rodar extensão do Chrome";
   const IN_EDGE = !!navigator.userAgentData?.brands?.some(b => /Edge/i.test(b.brand));
@@ -437,7 +438,7 @@
     const autoOn = settings.autoSearch === true;
     html += ap?.running
       ? chip({ id: "p-auto", cls: "running", color: "#00e5ff", ico: "🤖", lbl: "Modo automático", val: ap.prep ? "Sincronizando…" : `Fazendo ${ap.done}/${ap.total}`, meter: ap.pct, title: "Trabalhando sozinho – clique para ver ou parar" })
-      : ap ? chip({ id: "p-auto", cls: "done", ico: "🤖", lbl: "Modo automático", val: "Concluído", meter: 100, title: "Terminou! Clique para ver as opções" })
+      : ap ? chip({ id: "p-auto", cls: "done", ico: "🤖", lbl: "Modo automático", val: ap.fin ? ap.fin.replace(/^\S+ /, "") : "Concluído", meter: 100, title: "Terminou! Clique para ver as opções" })
       : chip({ id: "p-auto", cls: autoOn ? "done" : "", color: autoOn ? "#39ff14" : "#8a84a8", ico: "🤖", lbl: "Modo automático", val: autoOn ? "Ligado" : "Desligado",
           title: autoOn ? "Clique para começar as pesquisas ou desligar" : "Clique para ligar o modo automático" });
 
@@ -775,6 +776,11 @@
       if (actsJob) now.push(j.current || "Trabalhando…");
     }
     if (!total && prep) return { total: 1, done: 0, running: true, prep: true, current: prep.text, pct: 2 };
+    // Início automático que não tinha nada a fazer (ou falhou): mostra o resultado em vez de ficar calado
+    if (!total && autoRun && (autoRun.result === "uptodate" || autoRun.result === "error")) {
+      const ok = autoRun.result === "uptodate";
+      return { total: 1, done: 1, running: false, pct: ok ? 100 : 0, fin: ok ? "✔ Tudo em dia" : "⚠ Não comecei", finSmall: autoRun.text };
+    }
     if (!total) return null;
     const running = sRun || !!actsJob;
     return { total, done, running, current: now.join(" · "), pct: running ? Math.min(99, Math.round(done * 100 / total)) : 100 };
@@ -793,9 +799,9 @@
 
   function autoBar(ap) {
     return `<div class="xp autoxp ${ap.running ? "run" : "fin"}" data-act="autobar" title="${esc(ap.running ? `${ap.current} – clique para ver ou parar` : "O modo automático terminou")}">
-      <div class="xp-top"><span${ap.running ? ` class="nofechar"` : ""}>${ap.running ? "🤖 Não feche o navegador" : "✔ Tudo feito!"}</span><b>${ap.pct}%</b></div>
+      <div class="xp-top"><span${ap.running ? ` class="nofechar"` : ""}>${ap.running ? "🤖 Não feche o navegador" : ap.fin || "✔ Tudo feito!"}</span><b>${ap.pct}%</b></div>
       <div class="xp-bar"><i style="width:${ap.running ? Math.max(ap.pct, 5) : 100}%"></i></div>
-      <small>${esc(ap.running ? `${ap.done} de ${ap.total} · ${ap.current}` : `${ap.total} tarefa${ap.total === 1 ? "" : "s"} concluída${ap.total === 1 ? "" : "s"}`)}</small>
+      <small>${esc(ap.running ? `${ap.done} de ${ap.total} · ${ap.current}` : ap.finSmall || `${ap.total} tarefa${ap.total === 1 ? "" : "s"} concluída${ap.total === 1 ? "" : "s"}`)}</small>
     </div>`;
   }
   function xpBar(synced, sp, sMax, ds, xboxDone, ma, extras = []) {
@@ -1033,7 +1039,8 @@
   // ---------- Dados ----------
   async function load() {
     try {
-      const local = await chrome.storage.local.get(["rewardsData", "settings", "overlayCollapsed", "overlayHiddenDate", "overlayBubblePos", "updateInfo", "creatorLinks", "speedTest"]);
+      const local = await chrome.storage.local.get(["rewardsData", "settings", "overlayCollapsed", "overlayHiddenDate", "overlayBubblePos", "updateInfo", "creatorLinks", "speedTest", "lastAutoRun"]);
+      autoRun = local.lastAutoRun && Date.now() - local.lastAutoRun.at < RECENT_MS ? local.lastAutoRun : null;
       speed = local.speedTest || null;
       creator = local.creatorLinks || {};
       update = local.updateInfo || null;

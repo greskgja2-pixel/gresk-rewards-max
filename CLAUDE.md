@@ -168,6 +168,10 @@ content escuta `REQUEST_SYNC`.
     o navegador só mostra a pergunta genérica "Sair do site?" e **só se a aba recebeu clique/tecla do usuário**. A garantia real é retomar ao abrir de novo.
   - **Avisos nos cards** (`chip({hint})`, texto amarelo no lugar da barrinha): Chrome → Navegar no Edge "⚠ rodar extensão do Edge";
     Edge → Daily Set, Mais atividades e Reivindicar "⚠ rodar extensão do Chrome"; nos dois: App Bing "📱 fazer no celular", Xbox "🎮 jogar e marcar aqui".
+  - 1.4.8: o resultado do início automático fica em `storage.local.lastAutoRun {at, result: syncing|started|uptodate|error, text}` e a barra
+    mostra por 15 min "✔ Tudo em dia" / "⚠ Não comecei" com o motivo (card 🤖 idem). Também dispara quando aparece a **1ª janela normal**
+    (`windows.onCreated` + `getAll` = 1), porque o navegador pode seguir aberto em segundo plano e aí o `onStartup` não acontece.
+    Não repete se rodou há menos de 20 min.
 - Usuário fecha a aba ou clica "⏹ Parar" → `status: stopped`. Termos usados ficam em `recentSearchTerms` (7 dias).
 
 ### Barra nas páginas (overlay) — pedido do usuário 2026-11-30
@@ -542,6 +546,11 @@ Encontrados no esqueleto inicial (2026-11-30) — todos **corrigidos** na etapa 
     no Chrome não existia. Corrigido (1.4.5): sempre visível, logo depois do 🤖. Na 1.4.6 o usuário pediu para tirar o card 🎮 e pôr a função no 🌐 Navegar no Edge. **Regra: recurso novo tem que ser achável em todo navegador;
     se só funciona num, o card aparece no outro explicando.**
 
+34. "Abri o navegador e não aconteceu nada" (1.4.7): no Chrome do usuário tudo já estava feito (pesquisas 60/60, Daily Set 3/3, Mais 5/5;
+    sync de 5 min antes) e o único retorno era uma notificação do Windows, que passou despercebida. Além disso o `onStartup` não dispara se o
+    navegador continua em segundo plano. Corrigido (1.4.8): resultado visível na barra + gatilho da 1ª janela. **Regra: automação que decide
+    "não fazer nada" precisa dizer isso na barra, não só numa notificação.**
+
 Regras derivadas:
 - Mudou o manifest? Conferir que todo arquivo/pasta citado existe.
 - Content script novo? Sem `import` estático.
@@ -636,3 +645,4 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
 - 2026-12-08 (29): card 🎮 não era achado (erro 33): agora é o 2º card nos dois navegadores. Publicado como **1.4.5**.
 - 2026-12-08 (30): card 🎮 apagado; a navegação de 30 min agora fica no card 🌐 Navegar no Edge. Publicado como **1.4.6**.
 - 2026-12-09 (31): tarefas começam sozinhas ao abrir o navegador (Chrome e Edge), sempre sincronizando antes; avisos de "rodar extensão do Edge/Chrome" nos cards; aviso para não fechar o navegador. Publicado como **1.4.7**.
+- 2026-12-09 (32): "não aconteceu nada" ao abrir (erro 34): barra mostra "Tudo em dia"/motivo e o início também dispara na 1ª janela. Publicado como **1.4.8**.
