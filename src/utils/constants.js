@@ -32,6 +32,7 @@ export const LEVEL_LIMITS = {
 
 export const DEFAULT_SETTINGS = {
   autoSearch: false,        // desligado por padrão: automação de buscas é opt-in (risco de ban)
+  autoStart: true,          // com o modo automático ligado, começa sozinho ao abrir o navegador (2026-12-09)
   humanMode: true,          // sempre true por padrão
   delayMin: 8,              // segundos
   delayMax: 25,

@@ -99,7 +99,7 @@ Usuário tem Xbox Series X + Game Pass compartilhada.
   (`START_LOGIN`, direto, sem passar pela tela intermediária) e "✔ Já estou logado – reconhecer" (sincroniza).
   O link "Sincronizar" não vira mais "Fazer login". Deslogado, o site cai em `/about`.
 
-Mensagens: `AUTO_STATUS`, `CLAIM_DONE`, `AUTO_VERIFY`, `AUTO_FOCUS`, `AUTO_UNFOCUS`, `STOP_ACTIVITIES`, `START_CLAIM` (1.4.3), `START_BROWSE`, `STOP_BROWSE`, `BROWSE_TICK` (1.4.4), `DAILYSET_AUTO_DONE`, `QUIZ_TICK`, `QUIZ_DONE` (Daily Set automático), `REQUEST_FLYOUT` (SW → content no bing.com), `START_ACTIVITIES`, `ACTIVITIES_TICK`, `ACTIVITY_CLICKED`, `ACTIVITIES_DONE`, `ENABLE_AUTOSEARCH`, `DISABLE_AUTOSEARCH`, `OPEN_BING`, `SPEED_TEST`, `START_LOGIN`, `GET_DATA`, `GET_SETTINGS`, `SYNC_NOW`, `OPEN_LOGIN`, `LOGIN_STARTED`, `DASHBOARD_FLIGHT`, `DASHBOARD_SYNC_ERROR`, `STOP_SEARCHES`, `SEARCH_TICK`,
+Mensagens: `AUTO_STATUS`, `CLAIM_DONE`, `AUTO_VERIFY`, `AUTO_FOCUS`, `AUTO_UNFOCUS`, `STOP_ACTIVITIES`, `START_CLAIM` (1.4.3), `START_BROWSE`, `STOP_BROWSE`, `BROWSE_TICK` (1.4.4), alarm `autoStart` + `storage.session.autoPrep`/`autoChain` (1.4.7), `DAILYSET_AUTO_DONE`, `QUIZ_TICK`, `QUIZ_DONE` (Daily Set automático), `REQUEST_FLYOUT` (SW → content no bing.com), `START_ACTIVITIES`, `ACTIVITIES_TICK`, `ACTIVITY_CLICKED`, `ACTIVITIES_DONE`, `ENABLE_AUTOSEARCH`, `DISABLE_AUTOSEARCH`, `OPEN_BING`, `SPEED_TEST`, `START_LOGIN`, `GET_DATA`, `GET_SETTINGS`, `SYNC_NOW`, `OPEN_LOGIN`, `LOGIN_STARTED`, `DASHBOARD_FLIGHT`, `DASHBOARD_SYNC_ERROR`, `STOP_SEARCHES`, `SEARCH_TICK`,
 `START_SEARCHES` (placeholder), `TASK_COMPLETED`, `OPEN_DASHBOARD` · popup escuta `DATA_UPDATED` ·
 content escuta `REQUEST_SYNC`.
 
@@ -152,6 +152,22 @@ content escuta `REQUEST_SYNC`.
   - Barra: enquanto trabalha, o lugar do progresso do dia vira a **barra de carregamento** `autoBar` ("🤖 Fazendo sozinho", % e texto do
     passo; pesquisas + reivindicar + Daily Set + Mais atividades); no fim "✔ Tudo feito!" verde por 15 min. O card da fase atual **pisca**
     (`.chip.running` = animação `rmbrBlink`) e a barra rola até ele; terminado, o card fica `done` com ✔. Card 🤖 mostra "Fazendo x/y".
+- **1.4.7 – começa sozinho ao abrir o navegador + sincroniza antes + "não feche"** (pedido do usuário 2026-12-09):
+  - `onStartup` → se `settings.autoSearch` e `settings.autoStart !== false` (novo, padrão true; caixa nas Configurações) cria o alarm
+    `autoStart` (1–2 min) → `autoStartTasks()`: Chrome = `startSearchSession` (pesquisas + reivindicar + Daily Set + Mais atividades);
+    Edge = pesquisas e, quando acabam (`storage.session.autoChain = "browse"` lido em `finishSearchSession`), `maybeStartBrowse()`
+    (30 min, se a série do Edge não está feita segundo o Rewards completo e se `storage.local.browseDoneDay` ≠ dia do Rewards).
+    Notificações: "🤖 Fazendo as tarefas de hoje… não feche o navegador" / "Tudo em dia ✅" / erro.
+  - **Sincronizar antes de trabalhar** (`syncBeforeWork`): `START_SEARCHES`, `START_ACTIVITIES`, `START_CLAIM`, `START_BROWSE` e o início
+    automático chamam `syncNow` e **esperam** o `lastSync` mudar (até 50 s, lendo o storage a cada 2 s, o que mantém o SW acordado). Sync de
+    menos de 2 min vale. Falhou → não começa (`SYNC_FAIL_MSG`). Enquanto isso `storage.session.autoPrep` → barra "Sincronizando para ver o
+    que já foi feito…" e card 🤖 "Sincronizando…". Testado com mocks: 6/15 → só 3 pesquisas + 1 atividade pendente; sync falho → nada.
+  - **"Não feche o navegador"**: barra de carregamento/temporizador diz "🤖/🌐 Não feche o navegador" em vermelho; painéis explicam que se fechar
+    eu paro e continuo na próxima abertura. Abas que trabalham (busca, Rewards do job, navegação) têm `beforeunload` (`workingHere && !ourNav`;
+    `navTo()` marca as navegações da própria automação). ⚠️ Extensão **não consegue** mostrar mensagem própria nem impedir o fechamento:
+    o navegador só mostra a pergunta genérica "Sair do site?" e **só se a aba recebeu clique/tecla do usuário**. A garantia real é retomar ao abrir de novo.
+  - **Avisos nos cards** (`chip({hint})`, texto amarelo no lugar da barrinha): Chrome → Navegar no Edge "⚠ rodar extensão do Edge";
+    Edge → Daily Set, Mais atividades e Reivindicar "⚠ rodar extensão do Chrome"; nos dois: App Bing "📱 fazer no celular", Xbox "🎮 jogar e marcar aqui".
 - Usuário fecha a aba ou clica "⏹ Parar" → `status: stopped`. Termos usados ficam em `recentSearchTerms` (7 dias).
 
 ### Barra nas páginas (overlay) — pedido do usuário 2026-11-30
@@ -619,3 +635,4 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
 - 2026-12-08 (28): modo navegação 30 min em sites de games com temporizador na barra (para a série do Edge). Publicado como **1.4.4**.
 - 2026-12-08 (29): card 🎮 não era achado (erro 33): agora é o 2º card nos dois navegadores. Publicado como **1.4.5**.
 - 2026-12-08 (30): card 🎮 apagado; a navegação de 30 min agora fica no card 🌐 Navegar no Edge. Publicado como **1.4.6**.
+- 2026-12-09 (31): tarefas começam sozinhas ao abrir o navegador (Chrome e Edge), sempre sincronizando antes; avisos de "rodar extensão do Edge/Chrome" nos cards; aviso para não fechar o navegador. Publicado como **1.4.7**.

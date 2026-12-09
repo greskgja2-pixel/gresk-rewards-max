@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from "../utils/constants.js";
 
 const els = {
   autoSearch: document.getElementById("autoSearch"),
+  autoStart: document.getElementById("autoStart"),
   humanMode: document.getElementById("humanMode"),
   delayMin: document.getElementById("delayMin"),
   delayMax: document.getElementById("delayMax"),
@@ -23,6 +24,7 @@ async function loadSettings() {
   const settings = { ...DEFAULT_SETTINGS, ...(result.settings || {}) };
 
   els.autoSearch.checked = settings.autoSearch;
+  els.autoStart.checked = settings.autoStart !== false;
   els.humanMode.checked = true; // sempre true
   els.delayMin.value = settings.delayMin;
   els.delayMax.value = settings.delayMax;
@@ -36,6 +38,7 @@ async function loadSettings() {
 async function saveSettings() {
   const settings = {
     autoSearch: els.autoSearch.checked,
+    autoStart: els.autoStart.checked,
     humanMode: true,
     delayMin: Number(els.delayMin.value) || 8,
     delayMax: Number(els.delayMax.value) || 25,

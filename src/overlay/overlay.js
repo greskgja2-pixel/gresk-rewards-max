@@ -98,6 +98,9 @@
     .chip .val { font-weight: 800; font-size: 13px; }
     .chip .meter { width: 56px; height: 4px; border-radius: 3px; background: rgba(255,255,255,.15); overflow: hidden; }
     .chip .meter i { display: block; height: 100%; background: var(--c); width: 0; }
+    .chip .hint { font-size: 8.5px; letter-spacing: 0 !important; font-weight: 800; color: #ffd60a; white-space: nowrap; letter-spacing: .2px; line-height: 1.1; }
+    .xp .nofechar { color: #ff4d6d; font-weight: 800; }
+    .panel .nofechar { color: #ff8fa3; }
     .chip.done { --c: #39ff14; background: rgba(57,255,20,.12); }
     .chip.done .val::after { content: " ✔"; color: #39ff14; }
     .chip.todo { --c: #ffd60a; }
@@ -317,6 +320,9 @@
   let actsDone = null; // último job terminado há menos de 15 min (barra "Tudo feito!" e card Reivindicado ✔)
   const RECENT_MS = 15 * 60 * 1000;
   let browse = null;  // modo navegação (storage.session.browseSession)
+  let prep = null;    // sincronizando antes de trabalhar (storage.session.autoPrep)
+  // Avisos nos cards do que este navegador não faz sozinho (pedido do usuário 2026-12-09)
+  const HINT_OTHER = "⚠ rodar extensão do Chrome";
   const IN_EDGE = !!navigator.userAgentData?.brands?.some(b => /Edge/i.test(b.brand));
   let lastRunningChip = null;  // resposta do SW ao pedir para começar (ex.: "pesquisas de hoje já completas")
 
@@ -371,9 +377,10 @@
   }
   const send = msg => chrome.runtime.sendMessage(msg).catch(() => {});
 
-  function chip({ id, cls, color, ico, lbl, val, meter, title }) {
+  function chip({ id, cls, color, ico, lbl, val, meter, title, hint }) {
     const style = color ? ` style="--c:${color}"` : "";
-    const m = meter != null ? `<span class="meter"><i style="width:${meter}%"></i></span>` : "";
+    const m = hint ? `<span class="hint">${esc(hint)}</span>`
+      : meter != null ? `<span class="meter"><i style="width:${meter}%"></i></span>` : "";
     return `<button class="chip ${cls || ""}" data-act="${id}"${style} title="${esc(title || "")}">
       <span class="ico">${ico}</span>
       <span class="txt"><span class="lbl">${esc(lbl)}</span><span class="val">${esc(val)}</span>${m}</span>
@@ -429,7 +436,7 @@
     // Modo automático (pedido do usuário 2026-12-03): liga/desliga e começa as pesquisas pela barra
     const autoOn = settings.autoSearch === true;
     html += ap?.running
-      ? chip({ id: "p-auto", cls: "running", color: "#00e5ff", ico: "🤖", lbl: "Modo automático", val: `Fazendo ${ap.done}/${ap.total}`, meter: ap.pct, title: "Trabalhando sozinho – clique para ver ou parar" })
+      ? chip({ id: "p-auto", cls: "running", color: "#00e5ff", ico: "🤖", lbl: "Modo automático", val: ap.prep ? "Sincronizando…" : `Fazendo ${ap.done}/${ap.total}`, meter: ap.pct, title: "Trabalhando sozinho – clique para ver ou parar" })
       : ap ? chip({ id: "p-auto", cls: "done", ico: "🤖", lbl: "Modo automático", val: "Concluído", meter: 100, title: "Terminou! Clique para ver as opções" })
       : chip({ id: "p-auto", cls: autoOn ? "done" : "", color: autoOn ? "#39ff14" : "#8a84a8", ico: "🤖", lbl: "Modo automático", val: autoOn ? "Ligado" : "Desligado",
           title: autoOn ? "Clique para começar as pesquisas ou desligar" : "Clique para ligar o modo automático" });
@@ -447,11 +454,13 @@
       : chip({ id: "search", cls: sDone ? "done" : "todo", ico: "🔎", lbl: "Pesquisas", val: synced ? `${sp.current}/${sMax}` : `?/${sMax}`, meter: pct(sp.current, sMax), title: sDone ? "Pesquisas de hoje completas" : "Clique para fazer as pesquisas" });
 
     const ph = actsJob?.phase;
-    html += chip({ id: "dailyset", cls: ph === "daily" ? "running" : dsDone ? "done" : "todo", ico: "📅", lbl: ph === "daily" ? "Fazendo sozinho…" : "Daily Set", val: ds.total ? `${ds.completed}/${ds.total}` : "–", meter: pct(ds.completed, ds.total), title: "Clique para ver as 3 atividades de hoje" });
+    html += chip({ id: "dailyset", cls: ph === "daily" ? "running" : dsDone ? "done" : "todo", ico: "📅", lbl: ph === "daily" ? "Fazendo sozinho…" : "Daily Set", val: ds.total ? `${ds.completed}/${ds.total}` : "–", meter: pct(ds.completed, ds.total), title: "Clique para ver as 3 atividades de hoje",
+      hint: IN_EDGE && ds.total && !dsDone ? HINT_OTHER : null });
 
     if (ma) {
       html += chip({ id: "more", cls: ph === "more" ? "running" : maDone ? "done" : "todo", color: "#00e5ff", ico: "⭐", lbl: ph === "more" ? "Fazendo sozinho…" : "Mais atividades",
-        val: `${ma.completed}/${ma.total}`, meter: pct(ma.completed, ma.total), title: `Atividades extras do Rewards: ${ma.pointsEarned}/${ma.pointsMax} pts. Clique para ver a lista` });
+        val: `${ma.completed}/${ma.total}`, meter: pct(ma.completed, ma.total), title: `Atividades extras do Rewards: ${ma.pointsEarned}/${ma.pointsMax} pts. Clique para ver a lista`,
+        hint: IN_EDGE && !maDone ? HINT_OTHER : null });
     }
 
     if (bing) {
@@ -465,11 +474,13 @@
     } else if (edge || IN_EDGE) {
       html += chip({ id: "p-edge", cls: edgeDone ? "done" : "todo", color: "#00b7c3", ico: "🌐", lbl: "Navegar no Edge",
         val: edgeDone ? "30 min ✔" : edge ? `${edge.done}/${edge.total} min` : "30 min ▶", meter: edge ? pct(edge.done, edge.total) : null,
-        title: IN_EDGE ? "Clique para eu navegar sozinho por 30 min (com temporizador)" : "Clique para ver como fazer e abrir o Edge" });
+        title: IN_EDGE ? "Clique para eu navegar sozinho por 30 min (com temporizador)" : "Só o Edge conta esses minutos: rode a extensão no Edge. Clique para abrir o Edge",
+        hint: !IN_EDGE && !edgeDone ? "⚠ rodar extensão do Edge" : null });
     }
 
     if (app) {
-      html += chip({ id: "p-app", cls: appDone ? "done" : "todo", color: "#0078d4", ico: "📱", lbl: "App Bing", val: appDone ? "Check-in ✔" : "Check-in", title: "Clique para ver como fazer o check-in no celular" });
+      html += chip({ id: "p-app", cls: appDone ? "done" : "todo", color: "#0078d4", ico: "📱", lbl: "App Bing", val: appDone ? "Check-in ✔" : "Check-in", title: "Clique para ver como fazer o check-in no celular",
+        hint: appDone ? null : "📱 fazer no celular" });
     }
 
     const dsk = data.dailyStreak, stamp = data.stampBonus;
@@ -485,7 +496,8 @@
       html += chip({ id: "p-limited", color: "#8a84a8", ico: "🔥", lbl: "Séries Bing · Edge · app", val: "ver no Rewards", title: "No Edge a extensão não consegue ler essas missões. Clique para entender" });
     }
 
-    html += chip({ id: "p-xbox", cls: xboxDone ? "done" : "todo", ico: "🎮", lbl: "Xbox Daily Play", val: xboxDone ? "Feito" : "Jogar 15 min", title: "Clique para ver como fazer e marcar" });
+    html += chip({ id: "p-xbox", cls: xboxDone ? "done" : "todo", ico: "🎮", lbl: "Xbox Daily Play", val: xboxDone ? "Feito" : "Jogar 15 min", title: "Clique para ver como fazer e marcar",
+      hint: xboxDone ? null : "🎮 jogar e marcar aqui" });
 
     const claim = data.pointsToClaim;
     const claimedRecently = (actsJob || actsDone)?.claimed || 0;
@@ -493,7 +505,8 @@
       const until = claim.expiresAt ? ` até ${new Date(claim.expiresAt).toLocaleDateString("pt-BR", { timeZone: "UTC", day: "2-digit", month: "2-digit" })}` : "";
       html += ph === "claim"
         ? chip({ id: "p-claim", cls: "running", ico: "🎁", lbl: "Reivindicando…", val: `${fmt(claim.points)} pts`, title: "A extensão está reivindicando seus pontos" })
-        : chip({ id: "p-claim", cls: "alert", ico: "🎁", lbl: `Reivindicar${until}`, val: `${fmt(claim.points)} pts`, title: "Pontos esperando para reivindicar – eles expiram! Clique para reivindicar" });
+        : chip({ id: "p-claim", cls: "alert", ico: "🎁", lbl: `Reivindicar${until}`, val: `${fmt(claim.points)} pts`, title: "Pontos esperando para reivindicar – eles expiram! Clique para reivindicar",
+          hint: IN_EDGE ? HINT_OTHER : null });
     } else if (claimedRecently) {
       html += chip({ id: "p-claim", cls: "done", ico: "🎁", lbl: "Reivindicado", val: `${fmt(claimedRecently)} pts`, title: "Pontos reivindicados pela extensão" });
     }
@@ -553,6 +566,7 @@
           <div class="bigtimer" data-left>${mmss(browse.endsAt - Date.now())}</div>
           <div class="item"><span class="n">📰</span><span class="t">Lendo: ${esc(browse.site || "…")}<small>${browse.pages} página${browse.pages === 1 ? "" : "s"} até agora · troco de notícia a cada 2–5 min</small></span></div>
           <p>Deixe a aba que eu abri <b>na frente</b> e a janela do Edge aberta (não minimizada): o Edge só conta o tempo em que está sendo usado.</p>
+          <p class="nofechar">⚠️ <b>Não feche o navegador</b> até eu terminar. Se fechar, eu paro e continuo da próxima vez que você abrir.</p>
           <button class="syncbtn ghost" data-act="browse-stop">⏹ Parar</button>`;
       }
       const recent = browse?.status === "done" && Date.now() - (browse.finishedAt || 0) < RECENT_MS;
@@ -625,21 +639,27 @@
     }
     if (kind === "auto") {
       const msg = autoMsg ? `<p>ℹ️ ${esc(autoMsg)}</p>` : "";
+      if (prep && !actsJob && !ctx.running) {
+        return `${head("🤖 Modo automático")}
+          <div class="item"><span class="n">🔄</span><span class="t">Sincronizando…<small>vejo no Rewards o que já foi feito para não refazer nada</small></span></div>`;
+      }
       if (actsJob && !ctx.running) {
         return `${head("🤖 Modo automático")}
           <div class="item"><span class="n">⏳</span><span class="t">Fazendo ${actsJob.done} de ${actsJob.total || actsJob.titles.length}<small>${esc(actsJob.current || "numa aba do Rewards em segundo plano")}</small></span></div>
           <p>Pode continuar usando o navegador. A aba do Rewards fica em segundo plano e fecha sozinha no fim.</p>
+          <p class="nofechar">⚠️ <b>Não feche o navegador</b> até eu terminar. Se fechar, eu paro e continuo da próxima vez que você abrir.</p>
           <button class="syncbtn ghost" data-act="acts-stop">⏹ Parar</button>`;
       }
       if (ctx.running) {
         return `${head("🤖 Modo automático")}
           <div class="item"><span class="n">🔎</span><span class="t">Pesquisando: ${session.index} de ${session.total}<small>${session.index > 0 ? `última: "${esc(session.terms[session.index - 1])}"` : "abrindo o Bing…"}</small></span></div>
           <p>Pode continuar usando o navegador. Não feche a aba do Bing que eu abri.</p>
+          <p class="nofechar">⚠️ <b>Não feche o navegador</b> até eu terminar. Se fechar, eu paro e continuo da próxima vez que você abrir.</p>
           <button class="syncbtn ghost" data-act="search-stop">⏹ Parar as pesquisas</button>`;
       }
       if (ctx.autoOn) {
         return `${head("🤖 Modo automático")}
-          <div class="item ok"><span class="n">✔</span><span class="t">Ligado<small>${ctx.sDone ? "pesquisas de hoje já completas" : "eu faço as pesquisas de hoje no Bing, devagar, como uma pessoa"} · também faço as Mais atividades</small></span></div>
+          <div class="item ok"><span class="n">✔</span><span class="t">Ligado<small>${settings.autoStart === false ? "" : "começo sozinho quando você abre o navegador · "}antes de tudo sincronizo para não refazer o que já foi feito</small></span></div>
           ${msg}
           <button class="syncbtn" data-act="search-start">▶ Começar as pesquisas agora</button>
           <button class="syncbtn ghost" data-act="auto-off">⏸ Desligar o modo automático</button>`;
@@ -754,6 +774,7 @@
       done += actsJob ? Math.min(j.done, jt) : jt;
       if (actsJob) now.push(j.current || "Trabalhando…");
     }
+    if (!total && prep) return { total: 1, done: 0, running: true, prep: true, current: prep.text, pct: 2 };
     if (!total) return null;
     const running = sRun || !!actsJob;
     return { total, done, running, current: now.join(" · "), pct: running ? Math.min(99, Math.round(done * 100 / total)) : 100 };
@@ -764,7 +785,7 @@
   function mmss(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
   function browseBar() {
     return `<div class="xp autoxp run browse" data-act="p-edge" title="Navegando sozinho em sites de games – clique para ver ou parar">
-      <div class="xp-top"><span>🌐 Navegando no Edge</span><b data-left>${mmss(browse.endsAt - Date.now())}</b></div>
+      <div class="xp-top"><span class="nofechar">🌐 Não feche o navegador</span><b data-left>${mmss(browse.endsAt - Date.now())}</b></div>
       <div class="xp-bar"><i data-bpct style="width:${Math.max(browsePct(), 3)}%"></i></div>
       <small>${esc(browse.site || "abrindo…")} · ${browse.pages} pág.</small>
     </div>`;
@@ -772,7 +793,7 @@
 
   function autoBar(ap) {
     return `<div class="xp autoxp ${ap.running ? "run" : "fin"}" data-act="autobar" title="${esc(ap.running ? `${ap.current} – clique para ver ou parar` : "O modo automático terminou")}">
-      <div class="xp-top"><span>${ap.running ? "🤖 Fazendo sozinho" : "✔ Tudo feito!"}</span><b>${ap.pct}%</b></div>
+      <div class="xp-top"><span${ap.running ? ` class="nofechar"` : ""}>${ap.running ? "🤖 Não feche o navegador" : "✔ Tudo feito!"}</span><b>${ap.pct}%</b></div>
       <div class="xp-bar"><i style="width:${ap.running ? Math.max(ap.pct, 5) : 100}%"></i></div>
       <small>${esc(ap.running ? `${ap.done} de ${ap.total} · ${ap.current}` : `${ap.total} tarefa${ap.total === 1 ? "" : "s"} concluída${ap.total === 1 ? "" : "s"}`)}</small>
     </div>`;
@@ -931,9 +952,10 @@
       case "acts-stop": send({ type: "STOP_ACTIVITIES" }); break;
       case "browse-start": {
         autoMsg = "";
+        autoMsg = "Sincronizando para ver o que já foi feito…"; render();
         const res = await send({ type: "START_BROWSE" });
-        if (res && res.success === false) { autoMsg = res.error || "Não deu para começar."; render(); }
-        else { panelOpen = null; }
+        if (res && (res.success === false || res.already)) { autoMsg = res.error || res.message || "Não deu para começar."; render(); }
+        else { autoMsg = ""; panelOpen = null; render(); }
         break;
       }
       case "browse-stop": send({ type: "STOP_BROWSE" }); break;
@@ -1022,9 +1044,10 @@
       collapsed = !!local.overlayCollapsed;
       hiddenToday = false; // ✕ "esconder até amanhã" foi removido na 1.1.2 (overlayHiddenDate antigo é ignorado)
       try {
-        const ss = await chrome.storage.session.get(["searchSession", "autoActivities", "browseSession"]);
+        const ss = await chrome.storage.session.get(["searchSession", "autoActivities", "browseSession", "autoPrep"]);
         session = ss.searchSession || null;
         browse = ss.browseSession || null;
+        prep = ss.autoPrep && Date.now() - ss.autoPrep.at < 90 * 1000 ? ss.autoPrep : null;
         const job = ss.autoActivities;
         // Job sem notícia há mais de 3 min = travado: não fica "Rodando" para sempre na barra
         actsJob = job?.status === "running" && Date.now() - (job.updatedAt || job.at) < 3 * 60 * 1000 && Date.now() - job.at < 10 * 60 * 1000 ? job : null;
@@ -1052,8 +1075,10 @@
 
   // ---------- Modo navegação: a aba que o SW abriu lê sites de games sozinha ----------
   // Igual às buscas: a cada página carregada a aba pergunta ao SW (BROWSE_TICK) se é a aba da sessão.
-  let reading = false;
+  let reading = false, ourNav = false;
   const nap = ms => new Promise(r => setTimeout(r, ms));
+  // Fechar o navegador/aba durante a navegação: o navegador pergunta antes (se a página recebeu algum clique do usuário)
+  window.addEventListener("beforeunload", e => { if (reading && !ourNav && browseOn()) { e.preventDefault(); e.returnValue = ""; } });
   function pickArticle() {
     const here = location.href.split("#")[0];
     const bad = /login|entrar|assin|cadastr|conta|newsletter|privacidade|termos|anuncie|whatsapp|forum|\/autor|\/tag\/|\/categoria|\/page\//i;
@@ -1085,9 +1110,9 @@
       window.scrollBy({ top: Math.random() < 0.1 ? -step / 2 : step, behavior: "smooth" });
       await nap(1800 + Math.random() * 4500);
     }
-    reading = false;
-    if (!browseOn()) return;
+    if (!browseOn()) { reading = false; return; }
     // Próxima página: uma notícia deste site (como quem clica numa manchete) ou outro site da lista
+    ourNav = true;
     location.href = (Math.random() < 0.7 && pickArticle()) || res.nextUrl;
   }
 

@@ -18,6 +18,13 @@
   const isBing = host === "www.bing.com" || host === "bing.com";
   const isBingSearch = isBing && window.location.pathname.startsWith("/search");
 
+  // Pedido do usuário 2026-12-09: se fechar o navegador (ou esta aba) enquanto ela trabalha, o navegador pergunta antes.
+  // O texto da pergunta é do próprio navegador, e ele só pergunta se a página recebeu algum clique/tecla do usuário.
+  // ourNav: as navegações da própria automação não podem disparar a pergunta.
+  let workingHere = false, ourNav = false;
+  window.addEventListener("beforeunload", e => { if (workingHere && !ourNav) { e.preventDefault(); e.returnValue = ""; } });
+  const navTo = url => { ourNav = true; location.href = url; };
+
   // ✅ 2026-11-30: o dashboard novo (Next.js) embute os dados no HTML ("flight data").
   // /api/getuserinfo NÃO funciona mais (redireciona e o fetch falha) — ver CLAUDE.md.
   const PAGES = { dashboard: "/dashboard", earn: "/earn" };
@@ -312,9 +319,10 @@
     let res = null;
     try { res = await chrome.runtime.sendMessage({ type: "DAILYSET_AUTO_DONE" }); } catch { return; }
     await sleepMs(3000);
-    if (res?.more) location.href = "/earn";           // segue para as Mais atividades na mesma aba
+    if (res?.more) navTo("/earn");                    // segue para as Mais atividades na mesma aba
     else {
       await syncDashboard("depois do Daily Set automático");
+      workingHere = false;
       chrome.runtime.sendMessage({ type: "ACTIVITIES_DONE", done: titles.length }).catch(() => {});
     }
   }
@@ -325,13 +333,15 @@
     if (!onEarn && !onDashboard) return;
     let res;
     try { res = await chrome.runtime.sendMessage({ type: "ACTIVITIES_TICK" }); } catch { return; }
+    if (res?.claim || res?.daily?.length || res?.titles?.length) workingHere = true;
     if (onDashboard) {
       if (res?.claim) await autoClaim(res.claim);
       if (res?.daily?.length) await autoDailySet(res.daily);
-      else if (res?.titles?.length) location.href = "/earn";
+      else if (res?.titles?.length) navTo("/earn");
       else if (res?.claim) {
         autoStatus("claim", "Conferindo os pontos…");
         await syncDashboard("depois de reivindicar");
+        workingHere = false;
         chrome.runtime.sendMessage({ type: "ACTIVITIES_DONE", done: 1 }).catch(() => {});
       }
       return;
@@ -358,6 +368,7 @@
     }
     await sleepMs(3000);
     await verifyAndRetry("more", "as Mais atividades", findMoreActivityCard);
+    workingHere = false;
     chrome.runtime.sendMessage({ type: "ACTIVITIES_DONE", done }).catch(() => {});
   }
 
@@ -445,7 +456,7 @@
     const box = findSearchBox();
     if (!box) {
       log("Caixa de busca não encontrada — usando URL direta");
-      location.href = fallbackUrl;
+      navTo(fallbackUrl);
       return;
     }
 
@@ -468,10 +479,11 @@
 
     const form = box.form || document.querySelector("#sb_form");
     // Se em 10 s a página não mudou, navega pela URL (não deixa a sessão travada)
-    setTimeout(() => { location.href = fallbackUrl; }, 10000);
+    setTimeout(() => navTo(fallbackUrl), 10000);
+    ourNav = true;
     if (form?.requestSubmit) form.requestSubmit();
     else if (form) form.submit();
-    else location.href = fallbackUrl;
+    else navTo(fallbackUrl);
   }
 
   async function searchTick() {
@@ -482,6 +494,7 @@
       return; // extensão recarregada/indisponível
     }
     if (res?.action !== "search") return;
+    workingHere = true;
     log(`Próxima busca: "${res.term}" em ${Math.round(res.delayMs / 1000)} s`);
     await humanBrowse(res.delayMs);
     await typeAndSearch(res.term);

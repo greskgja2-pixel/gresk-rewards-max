@@ -78,6 +78,10 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 chrome.runtime.onStartup.addListener(async () => {
   log("Navegador iniciado – Gresk Rewards MAX ativo");
   await resetDailyTasksIfNeeded();
+  // Pedido do usuário 2026-12-09: com o modo automático ligado, faz as tarefas sozinho ao abrir o navegador.
+  // Espera 1–2 min (a internet e as abas do usuário abrindo) e o resto vem pelo alarm (o SW pode dormir).
+  const st = await getSettings();
+  if (st.autoSearch && st.autoStart !== false) chrome.alarms.create(AUTOSTART_ALARM, { delayInMinutes: 1 + Math.random() });
   await scheduleAlarms();
   checkForUpdate().catch(err => log("Checagem de atualização falhou:", err));
 });
@@ -91,6 +95,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   }
 
   if (alarm.name === BROWSE_ALARM) await finishBrowse("done");
+  if (alarm.name === AUTOSTART_ALARM) autoStartTasks().catch(err => log("Início automático falhou:", err));
 
   if (alarm.name === "dailyReminder") {
     const settings = await getSettings();
@@ -301,6 +306,83 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
 });
 
 // ======================
+// Sincronizar antes de trabalhar (pedido do usuário 2026-12-09: "antes de fazer, sincronizar pra ver o que já
+// foi feito e não perder tempo refazendo"). Espera o resultado novo; se não der, não começa.
+// ======================
+const FRESH_MS = 2 * 60 * 1000;           // sync de menos de 2 min atrás vale
+const PREP_KEY = "autoPrep";              // chrome.storage.session { at, text } → a barra mostra "Sincronizando…"
+const AUTOSTART_ALARM = "autoStart";
+
+async function syncBeforeWork() {
+  const before = await getData();
+  if (before.lastSync && !before.syncError && !before.needsLogin && Date.now() - Date.parse(before.lastSync) < FRESH_MS) {
+    return { ok: true, data: await resetDailyTasksIfNeeded() };
+  }
+  await chrome.storage.session.set({ [PREP_KEY]: { at: Date.now(), text: "Sincronizando para ver o que já foi feito…" } });
+  broadcastUpdate();
+  try {
+    const res = await syncNow().catch(err => ({ success: false, error: err.message }));
+    let data = await getData();
+    if (res?.pending) {
+      // Chrome: o content script da aba do Rewards sincroniza; esperamos o lastSync mudar (até 50 s).
+      // Cada leitura do storage é uma chamada de API e mantém o SW acordado.
+      const t0 = Date.now();
+      while (Date.now() - t0 < 50_000) {
+        await new Promise(r => setTimeout(r, 2000));
+        data = await getData();
+        if (data.lastSync !== before.lastSync || data.needsLogin || (data.syncError && data.syncError !== before.syncError)) break;
+      }
+    }
+    const ok = !!data.lastSync && data.lastSync !== before.lastSync && !data.needsLogin;
+    log(ok ? "Sincronizado antes de trabalhar" : "Não deu para sincronizar antes de trabalhar");
+    return { ok, needsLogin: !!data.needsLogin, data: await resetDailyTasksIfNeeded() };
+  } finally {
+    await chrome.storage.session.remove(PREP_KEY);
+    broadcastUpdate();
+  }
+}
+
+const SYNC_FAIL_MSG = "Não consegui ver no Rewards o que já foi feito (sincronização falhou). Tente de novo daqui a pouco.";
+
+/** Ao abrir o navegador: pesquisas + Daily Set + Mais atividades + reivindicar (Chrome) e, no Edge, depois das pesquisas, 30 min de navegação. */
+async function autoStartTasks() {
+  const settings = await getSettings();
+  if (!settings.autoSearch || settings.autoStart === false) return;
+  const [s, b, j] = [await getSession(), await getBrowse(), await getActivitiesJob()];
+  if (s?.status === "running" || (b?.status === "running" && Date.now() < b.endsAt) || j?.status === "running") return;
+  log("Início automático ao abrir o navegador");
+  if (IS_EDGE) await chrome.storage.session.set({ autoChain: "browse" });
+  const res = await startSearchSession();
+  if (!res.success) {
+    await chrome.storage.session.remove("autoChain");
+    if (!res.needsOptIn) sendNotification("Gresk Rewards MAX", res.error || SYNC_FAIL_MSG);
+    return;
+  }
+  const started = res.started || (await getActivitiesJob())?.status === "running";
+  if (IS_EDGE && !res.started) {
+    const browsing = await maybeStartBrowse();
+    if (!browsing && !started) sendNotification("Tudo em dia ✅", "Já estava tudo feito hoje no que dá para fazer sozinho.");
+    return;
+  }
+  if (started) sendNotification("🤖 Fazendo as tarefas de hoje", "Já conferi o que estava feito. Não feche o navegador até eu avisar que terminei.");
+  else sendNotification("Tudo em dia ✅", "Já estava tudo feito hoje no que dá para fazer sozinho.");
+}
+
+/** Edge: navega 30 min se a série do Edge de hoje ainda não está feita (e se já não navegou hoje). */
+async function maybeStartBrowse() {
+  await chrome.storage.session.remove("autoChain");
+  if (!IS_EDGE) return false;
+  const data = await getData();
+  const e = data.syncVia === "rewards" ? data.streaks?.edge : null;   // só confia nos minutos se vieram do Rewards completo
+  if (e && (e.todayDone || e.done >= e.total)) { log("Edge: 30 min de hoje já feitos"); return false; }
+  const { browseDoneDay } = await chrome.storage.local.get("browseDoneDay");
+  if (browseDoneDay === rewardsDateKey()) { log("Edge: já naveguei 30 min hoje"); return false; }
+  await startBrowse();
+  sendNotification("🌐 Navegando 30 min no Edge", "Deixe a aba que eu abri na frente. Não feche o navegador até o temporizador acabar.");
+  return true;
+}
+
+// ======================
 // Sessão de buscas automáticas
 // ======================
 // A aba do Bing "puxa" o próximo termo (SEARCH_TICK) a cada carregamento de página.
@@ -344,13 +426,20 @@ async function startSearchSession() {
     return { success: true, message: `Buscas já em andamento (${current.index}/${current.total}).` };
   }
 
-  const data = await resetDailyTasksIfNeeded();
   const settings = await getSettings();
+  if (!settings.autoSearch) {
+    // Reinstalar apaga as configurações e a busca automática volta a ficar desligada (erro 29 no CLAUDE.md).
+    return { success: false, needsOptIn: true, error: "A busca automática está desligada." };
+  }
 
+  // Sincroniza antes, para não refazer o que já foi feito (pedido do usuário 2026-12-09)
+  const prep = await syncBeforeWork();
+  const data = prep.data;
   if (data.needsLogin) {
     await openLoginPage();
     return { success: false, error: "Faça login primeiro." };
   }
+  if (!prep.ok) return { success: false, error: SYNC_FAIL_MSG };
 
   if (!settings.autoSearch) {
     // Reinstalar apaga as configurações e a busca automática volta a ficar desligada (erro 29 no CLAUDE.md).
@@ -378,7 +467,7 @@ async function startSearchSession() {
     status: "running", startedAt: new Date().toISOString()
   });
   log(`Sessão de buscas iniciada: ${terms.length} buscas`);
-  return { success: true, message: `Iniciando ${terms.length} pesquisas${actsMsg}...` };
+  return { success: true, started: true, message: `Iniciando ${terms.length} pesquisas${actsMsg}...` };
 }
 
 // ======================
@@ -494,6 +583,10 @@ async function finishSearchSession(session, status) {
     // Fecha a aba do Bing depois de um tempinho e confere os pontos no dashboard
     setTimeout(() => chrome.tabs.remove(session.tabId).catch(() => {}), 4000);
     setTimeout(() => syncNow().catch(err => log("Sync pós-busca falhou:", err)), 6000);
+    const { autoChain } = await chrome.storage.session.get("autoChain");
+    if (autoChain === "browse") setTimeout(() => maybeStartBrowse().catch(err => log("Navegação falhou:", err)), 9000);
+  } else {
+    await chrome.storage.session.remove("autoChain");
   }
 }
 
@@ -571,6 +664,7 @@ async function finishBrowse(status) {
   chrome.alarms.clear(BROWSE_ALARM).catch(() => {});
   broadcastUpdate();
   if (status === "done") {
+    await chrome.storage.local.set({ browseDoneDay: rewardsDateKey() });
     const settings = await getSettings();
     if (settings.notifications !== false) {
       sendNotification("Navegação concluída! 🎮", `${b.minutes} minutos em ${b.pages} página${b.pages === 1 ? "" : "s"}. Confira os minutos do Edge no Rewards (podem demorar a aparecer).`);
@@ -588,7 +682,13 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 // Mensagens
 // ======================
 const handlers = {
-  async START_BROWSE(message) { return startBrowse(message.minutes); },
+  async START_BROWSE(message) {
+    const prep = await syncBeforeWork();
+    if (prep.data.needsLogin) return { success: false, error: "Faça login primeiro." };
+    const e = prep.ok && prep.data.syncVia === "rewards" ? prep.data.streaks?.edge : null;
+    if (e && (e.todayDone || e.done >= e.total)) return { success: true, already: true, message: "Os 30 min do Edge de hoje já estão feitos ✅" };
+    return startBrowse(message.minutes);
+  },
 
   async STOP_BROWSE() { await finishBrowse("stopped"); return { success: true }; },
 
@@ -678,11 +778,13 @@ const handlers = {
   },
 
   async START_ACTIVITIES() {
-    const data = await resetDailyTasksIfNeeded();
     const settings = await getSettings();
-    if (data.needsLogin) return { success: false, error: "Faça login primeiro." };
     if (!settings.autoSearch) return { success: false, needsOptIn: true, error: "O modo automático está desligado." };
     if (IS_EDGE) return { success: false, error: "No Edge a Microsoft bloqueia extensões no site do Rewards. Faça as atividades pelo Chrome." };
+    const prep = await syncBeforeWork();
+    const data = prep.data;
+    if (data.needsLogin) return { success: false, error: "Faça login primeiro." };
+    if (!prep.ok) return { success: false, error: SYNC_FAIL_MSG };
     const acts = await startActivities(data);
     return { success: true, message: acts ? `Fazendo ${acts} atividade${acts === 1 ? "" : "s"} em segundo plano...` : "Não há atividades pendentes. ✅" };
   },
@@ -759,8 +861,11 @@ const handlers = {
 
   /** Botão "Reivindicar sozinho" da barra (não precisa do modo automático ligado: é um clique só). */
   async START_CLAIM() {
-    const data = await resetDailyTasksIfNeeded();
+    if (IS_EDGE) return { success: false, error: "No Edge a Microsoft bloqueia extensões no site do Rewards. Reivindique pelo Chrome ou no site." };
+    const prep = await syncBeforeWork();
+    const data = prep.data;
     if (data.needsLogin) return { success: false, error: "Faça login primeiro." };
+    if (!prep.ok) return { success: false, error: SYNC_FAIL_MSG };
     if (IS_EDGE) return { success: false, error: "No Edge a Microsoft bloqueia extensões no site do Rewards. Reivindique pelo Chrome ou no site." };
     if (!(data.pointsToClaim?.points > 0)) return { success: true, message: "Não há pontos para reivindicar. ✅" };
     const n = await startActivities(data, { only: "claim" });

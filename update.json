@@ -1,10 +1,12 @@
 {
-  "version": "1.4.6",
-  "releasedAt": "2026-12-08",
+  "version": "1.4.7",
+  "releasedAt": "2026-12-09",
   "notes": [
-    "A navegação automática de 30 min agora fica no card 🌐 Navegar no Edge (o card 🎮 separado saiu)",
-    "Enquanto navega, o card 🌐 pisca com o tempo que falta; o painel tem o relógio e o botão ⏹ Parar",
-    "No Chrome o mesmo card mostra os minutos e tem o botão Abrir o Edge"
+    "Com o modo automático ligado, a extensão começa as tarefas sozinha quando você abre o navegador (Chrome ou Edge)",
+    "Antes de fazer qualquer tarefa, ela sincroniza com o Rewards e só faz o que falta",
+    "No Edge, depois das pesquisas, navega 30 min sozinha para a série do Edge",
+    "Cards avisam o que precisa ser feito no outro navegador, no celular ou à mão",
+    "Aviso para não fechar o navegador enquanto a extensão trabalha (se fechar, ela continua na próxima vez)"
   ],
   "download": "https://github.com/greskgja2-pixel/gresk-rewards-max/archive/refs/heads/main.zip"
 }
