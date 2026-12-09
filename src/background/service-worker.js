@@ -80,8 +80,7 @@ chrome.runtime.onStartup.addListener(async () => {
   await resetDailyTasksIfNeeded();
   // Pedido do usuário 2026-12-09: com o modo automático ligado, faz as tarefas sozinho ao abrir o navegador.
   // Espera 1–2 min (a internet e as abas do usuário abrindo) e o resto vem pelo alarm (o SW pode dormir).
-  const st = await getSettings();
-  if (st.autoSearch && st.autoStart !== false) chrome.alarms.create(AUTOSTART_ALARM, { delayInMinutes: 1 + Math.random() });
+  await scheduleAutoStart();
   await scheduleAlarms();
   checkForUpdate().catch(err => log("Checagem de atualização falhou:", err));
 });
@@ -352,7 +351,7 @@ async function autoStartTasks() {
   if (s?.status === "running" || (b?.status === "running" && Date.now() < b.endsAt) || j?.status === "running") return;
   // Não repete se já rodou há pouco (onStartup e a 1ª janela podem disparar juntos)
   const { lastAutoRun } = await chrome.storage.local.get("lastAutoRun");
-  if (lastAutoRun && Date.now() - lastAutoRun.at < 20 * 60 * 1000) return;
+  if (lastAutoRun && lastAutoRun.result !== "waiting" && Date.now() - lastAutoRun.at < 20 * 60 * 1000) return;
   log("Início automático ao abrir o navegador");
   // O resultado fica salvo e aparece na barra por 15 min (a notificação do Windows passa despercebida — 2026-12-09)
   const record = (result, text) => chrome.storage.local.set({ lastAutoRun: { at: Date.now(), result, text } });
@@ -385,9 +384,22 @@ chrome.windows?.onCreated.addListener(async (win) => {
   if (win.type !== "normal") return;
   const wins = await chrome.windows.getAll({ windowTypes: ["normal"] }).catch(() => []);
   if (wins.length !== 1) return;
-  const st = await getSettings();
-  if (st.autoSearch && st.autoStart !== false) chrome.alarms.create(AUTOSTART_ALARM, { delayInMinutes: 1 + Math.random() });
+  await scheduleAutoStart();
 });
+
+/** Agenda o início automático (1–2 min) e já avisa na barra com contagem regressiva (pedido do usuário 2026-12-09:
+ *  "preciso que avisem o que estão fazendo pra eu não achar que está travada"). */
+async function scheduleAutoStart() {
+  const st = await getSettings();
+  if (!st.autoSearch || st.autoStart === false) return;
+  const { lastAutoRun } = await chrome.storage.local.get("lastAutoRun");
+  if (lastAutoRun?.result === "waiting" && Date.now() < lastAutoRun.startsAt + 60 * 1000) return;   // já agendado
+  if (lastAutoRun && lastAutoRun.result !== "waiting" && Date.now() - lastAutoRun.at < 20 * 60 * 1000) return;
+  const delayMs = (1 + Math.random()) * 60 * 1000;
+  chrome.alarms.create(AUTOSTART_ALARM, { when: Date.now() + delayMs });
+  await chrome.storage.local.set({ lastAutoRun: { at: Date.now(), result: "waiting", startsAt: Date.now() + delayMs,
+    text: "Antes de tudo vou sincronizar com o Rewards para ver o que já foi feito" } });
+}
 
 /** Edge: navega 30 min se a série do Edge de hoje ainda não está feita (e se já não navegou hoje). */
 async function maybeStartBrowse() {
@@ -605,7 +617,10 @@ async function finishSearchSession(session, status) {
     setTimeout(() => chrome.tabs.remove(session.tabId).catch(() => {}), 4000);
     setTimeout(() => syncNow().catch(err => log("Sync pós-busca falhou:", err)), 6000);
     const { autoChain } = await chrome.storage.session.get("autoChain");
-    if (autoChain === "browse") setTimeout(() => maybeStartBrowse().catch(err => log("Navegação falhou:", err)), 9000);
+    if (autoChain === "browse") {
+      await chrome.storage.local.set({ lastAutoRun: { at: Date.now(), result: "next", text: "Pesquisas feitas ✔ · conferindo no Rewards e já começo a navegar 30 min" } });
+      setTimeout(() => maybeStartBrowse().catch(err => log("Navegação falhou:", err)), 9000);
+    }
   } else {
     await chrome.storage.session.remove("autoChain");
   }

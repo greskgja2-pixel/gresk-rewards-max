@@ -172,6 +172,10 @@ content escuta `REQUEST_SYNC`.
     mostra por 15 min "✔ Tudo em dia" / "⚠ Não comecei" com o motivo (card 🤖 idem). Também dispara quando aparece a **1ª janela normal**
     (`windows.onCreated` + `getAll` = 1), porque o navegador pode seguir aberto em segundo plano e aí o `onStartup` não acontece.
     Não repete se rodou há menos de 20 min.
+  - 1.4.9 ("não mostram que estão sincronizando; preciso que avisem o que estão fazendo"): `scheduleAutoStart()` grava
+    `lastAutoRun {result:"waiting", startsAt}` ao agendar → barra "🤖 Começo sozinho em 1:21" (contagem a cada 1 s, `[data-wait]`), depois
+    "syncing" (Sincronizando…), "next" (entre as pesquisas e a navegação do Edge) e "started". Fica no **storage.local** (o `autoPrep` do
+    session não apareceu no Chrome do usuário — causa não confirmada). Card 🤖: "Começo já" / "Sincronizando…" / "Preparando…".
 - Usuário fecha a aba ou clica "⏹ Parar" → `status: stopped`. Termos usados ficam em `recentSearchTerms` (7 dias).
 
 ### Barra nas páginas (overlay) — pedido do usuário 2026-11-30
@@ -646,3 +650,4 @@ REA (github.com/morluto/rea, MIT) instalado em 2026-12-01 a pedido do usuário:
 - 2026-12-08 (30): card 🎮 apagado; a navegação de 30 min agora fica no card 🌐 Navegar no Edge. Publicado como **1.4.6**.
 - 2026-12-09 (31): tarefas começam sozinhas ao abrir o navegador (Chrome e Edge), sempre sincronizando antes; avisos de "rodar extensão do Edge/Chrome" nos cards; aviso para não fechar o navegador. Publicado como **1.4.7**.
 - 2026-12-09 (32): "não aconteceu nada" ao abrir (erro 34): barra mostra "Tudo em dia"/motivo e o início também dispara na 1ª janela. Publicado como **1.4.8**.
+- 2026-12-09 (33): barra avisa cada etapa do início automático (contagem regressiva, sincronizando, preparando). Publicado como **1.4.9**.
